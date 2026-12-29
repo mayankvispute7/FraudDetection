@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { ArrowRight, Bell, ClipboardList, CreditCard, Network, RefreshCw, TriangleAlert, Users } from "lucide-react"
+import { ArrowRight, Bell, ClipboardList, CreditCard, FlaskConical, Network, RefreshCw, TriangleAlert, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 
@@ -50,11 +50,16 @@ export default function CommandCenter() {
       <header className="rounded-2xl border border-teal-100 bg-gradient-to-br from-white via-white to-teal-50 p-6 sm:p-9">
         <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">Command Center</h1>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base">
-          Review activity in the current dataset or start a synthetic payment simulation.
+          Review the current dataset or follow a sample transaction through the demo network.
         </p>
-        <Link href="/replay" className="mt-5 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">
-          <ClipboardList size={17} aria-hidden="true" /> Open Payment Replay <ArrowRight size={16} aria-hidden="true" />
-        </Link>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Link href="/demo" className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">
+            <FlaskConical size={17} aria-hidden="true" /> Start guided demo <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+          <Link href="/replay" className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">
+            <ClipboardList size={17} aria-hidden="true" /> Open Payment Replay
+          </Link>
+        </div>
       </header>
       <section aria-labelledby="activity-heading" aria-busy={loading}>
         <div className="mb-3 flex items-center justify-between gap-3">

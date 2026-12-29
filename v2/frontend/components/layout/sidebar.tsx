@@ -2,11 +2,12 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Activity, BarChart3, ClipboardList, CreditCard, Database, LayoutDashboard, Settings, Share2, TriangleAlert, Users } from "lucide-react"
+import { Activity, BarChart3, ClipboardList, CreditCard, Database, FlaskConical, LayoutDashboard, Settings, Share2, TriangleAlert, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const navigation = [
   { label: "Command Center", href: "/", icon: LayoutDashboard },
+  { label: "Guided Demo", href: "/demo", icon: FlaskConical },
   { label: "Transactions", href: "/transactions", icon: CreditCard },
   { label: "Payment Replay", href: "/replay", icon: ClipboardList },
   { label: "Network", href: "/network", icon: Share2 },

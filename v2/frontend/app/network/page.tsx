@@ -1,119 +1,110 @@
 "use client"
 
 import Link from "next/link"
-import { useState } from "react"
-import { motion } from "framer-motion"
-import {
-  Search,
-  User,
-  Filter,
-  ZoomIn,
-  ZoomOut,
-  Layout,
-  ChevronRight,
-} from "lucide-react"
+import { useSearchParams } from "next/navigation"
+import { FormEvent, Suspense, useState } from "react"
+import { ArrowLeft, Network, Search } from "lucide-react"
+import { DemoSteps } from "@/components/demo/demo-steps"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
 import { CytoscapeGraph } from "@/components/graph/cytoscape-graph"
-import { cn } from "@/lib/utils"
+import { DEMO_ACCOUNT, DEMO_TRANSACTIONS_PATH, demoAccounts, networkPath } from "@/lib/demo"
 
-export default function NetworkIntelligence() {
-  const [account, setAccount] = useState("")
-  const [hops, setHops] = useState(2)
+export default function NetworkPage() {
+  return (
+    <Suspense fallback={<p role="status">Loading Network Intelligence…</p>}>
+      <NetworkRoute />
+    </Suspense>
+  )
+}
+
+function NetworkRoute() {
+  const params = useSearchParams()
+  const demo = params.get("demo") === "1"
+  const account = params.get("account")?.trim() || (demo ? DEMO_ACCOUNT : "")
+  return <NetworkIntelligence key={`${demo}:${account}`} initialAccount={account} demo={demo} />
+}
+
+function NetworkIntelligence({ initialAccount, demo }: { initialAccount: string; demo: boolean }) {
+  const [account, setAccount] = useState(initialAccount)
+  const [input, setInput] = useState(initialAccount)
+  const [hops, setHops] = useState(demo ? 1 : 2)
+
+  function investigate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setAccount(input.trim())
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      {demo && <DemoSteps current="Network Intelligence" />}
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-slate-950 tracking-tight">Network Intelligence</h1>
-          <p className="text-slate-600 mt-1">
-            Interactive money-flow graph. Accounts are nodes; transactions are directed edges.
+          <h1 className="text-3xl font-bold tracking-tight text-slate-950">{demo ? "Demo Network Intelligence" : "Network Intelligence"}</h1>
+          <p className="mt-1 text-slate-600">
+            Each node is an account. Arrows show the direction of transfers.
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm">
-            <Layout size={16} className="mr-2" /> Export graph
-          </Button>
-        </div>
-      </div>
+        <Link href={demo ? DEMO_TRANSACTIONS_PATH : networkPath(DEMO_ACCOUNT, true)}
+          className="inline-flex items-center gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-medium text-teal-900 hover:bg-teal-100">
+          {demo && <ArrowLeft size={15} aria-hidden="true" />}
+          {demo ? "Back to demo transactions" : "Try the demo network"}
+        </Link>
+      </header>
 
-      {/* Controls */}
+      {demo && (
+        <p className="rounded-xl border border-teal-100 bg-teal-50 p-4 text-sm leading-relaxed text-teal-950">
+          Start at <strong>{DEMO_ACCOUNT}</strong>. One hop shows the two incoming payers and the outgoing transfer to
+          <strong> WALLET-02</strong>. Switch to two hops to see where that wallet cashes out.
+        </p>
+      )}
+
       <Card>
-        <CardContent className="p-5">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
-            <div className="relative">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-              <Input
-                placeholder="Enter account ID (e.g. C000001)…"
-                value={account}
-                onChange={(e) => setAccount(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-slate-600">Hops:</span>
-              <Button variant="outline" size="sm" onClick={() => setHops(1)}>
-                1-hop
+        <CardContent className="space-y-4 p-5">
+          <div className="flex flex-wrap items-end gap-4">
+            <form onSubmit={investigate} className="flex flex-wrap items-end gap-2">
+              <label className="grid min-w-48 gap-1.5 text-sm font-medium">
+                {demo ? "Demo account" : "Account ID"}
+                {demo ? (
+                  <select value={input} onChange={event => setInput(event.target.value)}
+                    className="h-10 rounded-md border border-slate-300 bg-white px-3 font-mono text-sm focus-visible:outline-teal-700">
+                    {demoAccounts.map(id => <option key={id}>{id}</option>)}
+                  </select>
+                ) : (
+                  <Input placeholder="Enter an account ID" value={input} onChange={event => setInput(event.target.value)} />
+                )}
+              </label>
+              <Button type="submit" disabled={!input.trim()}>
+                <Search size={15} className="mr-2" aria-hidden="true" /> Show network
               </Button>
-              <Button
-                variant={hops === 2 ? "default" : "outline"}
-                size="sm"
-                onClick={() => setHops(2)}
-              >
-                2-hop
-              </Button>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                onClick={() => {}}
-                disabled={!account}
-                className="w-full"
-              >
-                Investigate account
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setAccount("")}>
-                Clear
-              </Button>
+            </form>
+            <div className="grid gap-1.5">
+              <span className="text-sm font-medium">Network depth</span>
+              <div role="group" aria-label="Network depth" className="flex gap-1">
+                {[1, 2].map(depth => (
+                  <Button key={depth} type="button" variant={hops === depth ? "secondary" : "outline"}
+                    aria-pressed={hops === depth} onClick={() => setHops(depth)}>
+                    {depth} {depth === 1 ? "hop" : "hops"}
+                  </Button>
+                ))}
+              </div>
             </div>
           </div>
-          {account && (
-            <div className="mt-4 flex items-center gap-3 text-xs text-slate-600">
-              <span className="flex items-center gap-1">
-                <User size={14} /> Focus: <span className="text-slate-950 font-mono">{account}</span>
-              </span>
-              <span>·</span>
-              <span>{hops}-hop subgraph</span>
-              <span>·</span>
-              <span className="flex items-center gap-1">
-                <ZoomIn size={14} /> Zoom &amp; pan enabled
-              </span>
-            </div>
-          )}
+          {account && <p className="text-sm text-slate-600">Focused account <strong className="font-mono text-slate-900">{account}</strong></p>}
         </CardContent>
       </Card>
 
-      {/* Graph */}
-      <div className="relative">
-        <Card className="h-[700px] overflow-hidden">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Layout className="w-5 h-5" />
-              Money-Flow Network
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <CytoscapeGraph account={account} hops={hops} />
-          </CardContent>
-        </Card>
-        {account && (
-          <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2 shadow-xl">
-            <div className="w-3 h-3 rounded-full bg-cyan-500" />
-            <span className="text-xs text-slate-700">Node colors: cyan = low, orange = medium/high, red = critical</span>
-          </div>
-        )}
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Network size={20} aria-hidden="true" /> Money-flow network</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {account
+            ? <CytoscapeGraph key={`${account}:${hops}`} account={account} hops={hops} demo={demo} />
+            : <p className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-600">Enter an account ID or try the demo network.</p>}
+        </CardContent>
+      </Card>
     </div>
   )
 }

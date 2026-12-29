@@ -1,213 +1,151 @@
 "use client"
 
-import { useEffect, useRef, useState, useCallback } from "react"
-import cytoscape from "cytoscape"
+import { useEffect, useRef, useState } from "react"
+import cytoscape, { type Core, type EdgeSingular, type ElementDefinition } from "cytoscape"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import { demoGraph } from "@/lib/demo"
 
-interface CyNode {
+interface GraphNode {
   id: string
   label: string
-  risk_score: number
+  risk_score?: number
   incoming_volume: number
   outgoing_volume: number
   tx_count: number
-  degree: number
-  activity_level: string
-  is_fraud_involved?: boolean
 }
 
-interface CyEdge {
+interface GraphEdge {
   source: string
   target: string
   amount: number
   count: number
-  type: string
-  first_step: number
-  last_step: number
 }
 
-interface Props {
-  account: string
-  hops?: number
+interface GraphData {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
 }
 
-export function CytoscapeGraph({ account, hops = 2 }: Props) {
-  const cyRef = useRef<HTMLDivElement>(null)
-  const cyInstance = useRef<any>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
 
-  const loadGraph = useCallback(async () => {
-    if (!cyRef.current || !account) return
-    setLoading(true)
-    setError(null)
-    try {
-      const data = await api.get<any>(
-        `/api/graph/subgraph?account=${encodeURIComponent(account)}&hops=${hops}`
-      )
-
-      if (cyInstance.current) {
-        cyInstance.current.destroy()
-      }
-
-      const cy = cytoscape({
-        container: cyRef.current,
-        elements: {
-          nodes: (data.nodes || []).map((n: any) => ({
-            data: {
-              id: n.id,
-              label: n.label,
-              risk_score: n.risk_score,
-              incoming_volume: n.incoming_volume,
-              outgoing_volume: n.outgoing_volume,
-              tx_count: n.tx_count,
-              degree: n.degree,
-              activity_level: n.activity_level,
-            },
-          })),
-          edges: (data.edges || []).map((e: any) => ({
-            data: {
-              id: `e${e.source}-${e.target}`,
-              source: e.source,
-              target: e.target,
-              amount: e.amount,
-              count: e.count,
-              type: e.type,
-            },
-          })),
-        },
-        style: [
-          {
-            selector: "node",
-            style: {
-              "label": "data(label)",
-              "text-valign": "center",
-              "text-halign": "center",
-              "color": "#fff",
-              "font-size": 10,
-              "font-weight": 600,
-              "width": (ele: any) => 20 + Math.min(40, ele.data("risk_score") / 2),
-              "height": (ele: any) => 20 + Math.min(40, ele.data("risk_score") / 2),
-              "background-color": (ele: any) => {
-                const s = ele.data("risk_score")
-                if (s >= 75) return "#ef4444"
-                if (s >= 50) return "#f59e0b"
-                if (s >= 25) return "#f59e0b"
-                return "#22d3ee"
-              },
-              "border-width": 2,
-              "border-color": "#fff",
-            },
-          },
-          {
-            selector: "edge",
-            style: {
-              "width": (ele: any) => 1 + Math.min(5, ele.data("amount") / 20000),
-              "line-color": "#475569",
-              "target-arrow-color": "#475569",
-              "target-arrow-shape": "triangle",
-              "curve-style": "bezier",
-              "opacity": 0.6,
-            },
-          },
-          {
-            selector: "node:selected",
-            style: {
-              "border-width": 3,
-              "border-color": "#fbbf24",
-              "background-color": "#fbbf24",
-              "color": "#020617",
-            },
-          },
-          {
-            selector: "edge:selected",
-            style: {
-              "width": 3,
-              "line-color": "#fbbf24",
-              "target-arrow-color": "#fbbf24",
-              "opacity": 1,
-            },
-          },
-        ],
-        layout: {
-          name: "cose",
-          animate: true,
-          animationDuration: 500,
-        },
-        zoomingEnabled: true,
-        userZoomingEnabled: true,
-        panningEnabled: true,
-        userPanningEnabled: true,
-        boxSelectionEnabled: true,
-        selectionType: "single",
-      })
-
-      cyInstance.current = cy
-
-      cy.on("select", "node", (evt: any) => {
-        setSelected(evt.target.data("id"))
-      })
-      cy.on("unselect", "node", () => {
-        setSelected(null)
-      })
-
-      setLoading(false)
-    } catch (err: any) {
-      setError(err.message || "Failed to load graph")
-      setLoading(false)
-    }
-  }, [account, hops])
+export function CytoscapeGraph({ account, hops, demo }: { account: string; hops: number; demo: boolean }) {
+  const container = useRef<HTMLDivElement>(null)
+  const graph = useRef<Core | null>(null)
+  const [data, setData] = useState<GraphData | null>(() => demo ? demoGraph(account, hops) : null)
+  const [error, setError] = useState(false)
+  const [selected, setSelected] = useState(account)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    loadGraph()
-  }, [loadGraph])
+    if (demo) return
+    let ignore = false
+    setData(null)
+    setError(false)
+    api.get<GraphData>("/api/graph/subgraph", { account, hops }).then(result => {
+      if (!ignore) setData(result)
+    }).catch(() => {
+      if (!ignore) setError(true)
+    })
+    return () => { ignore = true }
+  }, [account, hops, demo, attempt])
 
-  const highlightNode = useCallback((id: string) => {
-    if (!cyInstance.current) return
-    cyInstance.current.elements().unselect()
-    const node = cyInstance.current.getElementById(id)
-    if (node.length) {
-      node.select()
-      cyInstance.current.force()
+  useEffect(() => {
+    if (!data?.nodes.length || !container.current) return
+    const elements: ElementDefinition[] = [
+      ...data.nodes.map(node => ({ data: { ...node, focus: node.id === account ? 1 : 0 } })),
+      ...data.edges.map((edge, index) => ({ data: { ...edge, id: `edge-${index}` } })),
+    ]
+    const instance = cytoscape({
+      container: container.current,
+      elements,
+      layout: { name: "cose", animate: false, padding: 44, nodeRepulsion: 9_000 },
+      minZoom: 0.25,
+      maxZoom: 3,
+      selectionType: "single",
+      style: [
+        {
+          selector: "node",
+          style: {
+            label: "data(label)",
+            "background-color": node => {
+              const score = node.data("risk_score")
+              if (typeof score !== "number") return "#64748b"
+              if (score >= 75) return "#be123c"
+              if (score >= 50) return "#c2410c"
+              if (score >= 25) return "#b45309"
+              return "#0f766e"
+            },
+            width: 25, height: 25, color: "#0f172a",
+            "font-size": 11, "font-weight": 600,
+            "text-valign": "bottom", "text-margin-y": 5,
+            "text-outline-color": "#f8fafc", "text-outline-width": 2,
+          },
+        },
+        { selector: "node[focus = 1]", style: { width: 35, height: 35, "border-width": 3, "border-color": "#0f172a" } },
+        { selector: "node:selected", style: { "border-width": 3, "border-color": "#2563eb" } },
+        {
+          selector: "edge",
+          style: {
+            width: (edge: EdgeSingular) => 1.4 + Math.min(4, edge.data("amount") / 9_000),
+            "line-color": "#94a3b8", "target-arrow-color": "#64748b", "target-arrow-shape": "triangle",
+            "curve-style": "bezier", "arrow-scale": 1.1,
+          },
+        },
+      ],
+    })
+    instance.on("select", "node", event => setSelected(event.target.id()))
+    instance.getElementById(account).select()
+    graph.current = instance
+    const observer = new ResizeObserver(() => instance.resize())
+    observer.observe(container.current)
+    return () => {
+      observer.disconnect()
+      instance.destroy()
+      graph.current = null
     }
-  }, [])
+  }, [account, data])
 
-  const resetGraph = useCallback(() => {
-    if (!cyInstance.current) return
-    cyInstance.current.elements().unselect()
-    setSelected(null)
-    cyInstance.current.layout({ name: "cose", animate: true }).run()
-  }, [])
+  if (error) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-rose-50 p-4 text-sm text-rose-800">
+        Could not load the network.
+        <Button variant="outline" size="sm" onClick={() => { setError(false); setAttempt(n => n + 1) }}>Retry</Button>
+      </div>
+    )
+  }
+  if (!data) return <p role="status" className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-600">Building network…</p>
+  if (!data.nodes.length) return <p className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-600">No connections found for this account.</p>
 
+  const inspected = data.nodes.find(node => node.id === selected)
   return (
-    <div className="relative w-full h-[700px] rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col">
-      {loading ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/90 z-10">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-cyan-500 mb-3" />
-          <p className="text-slate-600 text-sm">Building network graph…</p>
-        </div>
-      ) : null}
-      {error ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-red-50 z-10 p-6 text-center text-red-700">
-          <p className="font-medium">{error}</p>
-          <Button variant="outline" size="sm" onClick={loadGraph} className="mt-3">
-            Retry
-          </Button>
-        </div>
-      ) : null}
-      <div ref={cyRef} className="flex-1" />
-      {!loading && !error && account ? (
-        <div className="absolute bottom-4 right-4 z-20 flex gap-2">
-          <Button variant="outline" size="sm" onClick={resetGraph}>
-            Reset layout
-          </Button>
-          <Button size="sm" onClick={() => {}}>
-            Fit to view
-          </Button>
-        </div>
-      ) : null}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
+        <span>{data.nodes.length} accounts · {data.edges.length} connections</span>
+        <Button variant="outline" size="sm" onClick={() => graph.current?.fit(undefined, 42)}>Fit to view</Button>
+      </div>
+      <div ref={container} aria-label="Directed payment network" role="img"
+        className="h-[340px] w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 sm:h-[440px]" />
+      <div className="flex flex-wrap items-end gap-x-8 gap-y-3 rounded-lg border border-slate-200 p-4 text-sm">
+        <label className="grid gap-1 font-medium">
+          Inspect an account
+          <select value={selected} onChange={event => {
+            const id = event.target.value
+            setSelected(id)
+            graph.current?.nodes().unselect()
+            graph.current?.getElementById(id).select()
+          }} className="rounded-md border border-slate-300 bg-white px-2.5 py-2 font-mono text-sm">
+            {data.nodes.map(node => <option key={node.id} value={node.id}>{node.label}</option>)}
+          </select>
+        </label>
+        {inspected && (
+          <dl className="flex flex-wrap gap-x-6 gap-y-3 pb-1">
+            <div><dt className="text-slate-600">Incoming</dt><dd className="font-semibold tabular-nums">{money.format(inspected.incoming_volume)}</dd></div>
+            <div><dt className="text-slate-600">Outgoing</dt><dd className="font-semibold tabular-nums">{money.format(inspected.outgoing_volume)}</dd></div>
+            <div><dt className="text-slate-600">Transactions</dt><dd className="font-semibold tabular-nums">{inspected.tx_count}</dd></div>
+          </dl>
+        )}
+      </div>
     </div>
   )
 }

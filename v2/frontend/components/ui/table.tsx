@@ -17,7 +17,7 @@ Thead.displayName = "Thead"
 
 export interface TbodyProps extends React.HTMLAttributes<HTMLTableSectionElement> {}
 const Tbody = React.forwardRef<HTMLTableSectionElement, TbodyProps>(({ className, ...props }, ref) => (
-  <tbody ref={ref} className={cn("text-slate-700 divide-y divide-slate-700", className)} {...props} />
+  <tbody ref={ref} className={cn("text-slate-700 divide-y divide-slate-200", className)} {...props} />
 ))
 Tbody.displayName = "Tbody"
 
@@ -31,7 +31,7 @@ export interface ThProps extends React.ThHTMLAttributes<HTMLTableCellElement> {}
 const Th = React.forwardRef<HTMLTableCellElement, ThProps>(({ className, ...props }, ref) => (
   <th
     ref={ref}
-    className={cn("h-11 text-left align-middle font-medium text-slate-600", className)}
+    className={cn("h-11 px-4 text-left align-middle font-medium text-slate-600", className)}
     {...props}
   />
 ))

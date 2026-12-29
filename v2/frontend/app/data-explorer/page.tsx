@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { motion } from "framer-motion"
 import {
   FileText,
@@ -9,6 +10,7 @@ import {
   AlertTriangle,
   Upload,
   RefreshCw,
+  FlaskConical,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card"
@@ -143,6 +145,16 @@ export default function DataExplorer() {
         </div>
       </div>
 
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-teal-100 bg-teal-50 p-5">
+        <div>
+          <h2 className="font-semibold text-teal-950">Need a sample dataset?</h2>
+          <p className="mt-1 text-sm text-teal-900">Preview or download the sample CSV, then follow its payments through the demo network.</p>
+        </div>
+        <Link href="/demo" className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">
+          <FlaskConical size={16} aria-hidden="true" /> Explore demo dataset
+        </Link>
+      </section>
+
       {/* Dataset info */}
       <Card>
         <CardHeader>
@@ -179,7 +191,7 @@ export default function DataExplorer() {
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-4">
             <div className="p-4 rounded-lg border border-slate-200 bg-white">
-              <div className="text-xs text-slate-600 uppercase tracking-wider mb-1">Rows</div>
+              <div className="text-xs text-slate-600 uppercase tracking-wider mb-1">Graph accounts</div>
               <div className="text-xl font-mono font-bold text-slate-950">
                 {loading ? "—" : stats?.node_count ?? "—"}
               </div>
