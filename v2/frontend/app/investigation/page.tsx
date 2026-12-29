@@ -1,6 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { FormEvent, Suspense, useEffect, useState } from "react"
 import { motion } from "framer-motion"
 import {
   User,
@@ -22,67 +24,71 @@ import { api } from "@/lib/api"
 
 const STATUSES = ["new", "under_review", "escalated", "closed"]
 
-export default function InvestigationWorkspace() {
-  const [accountId, setAccountId] = useState("")
+export default function InvestigationPage() {
+  return <Suspense fallback={<p role="status">Loading investigations…</p>}><InvestigationRoute /></Suspense>
+}
+
+function InvestigationRoute() {
+  const initialAccount = useSearchParams().get("account")?.trim() ?? ""
+  return <InvestigationWorkspace key={initialAccount} initialAccount={initialAccount} />
+}
+
+function InvestigationWorkspace({ initialAccount }: { initialAccount: string }) {
+  const [input, setInput] = useState(initialAccount)
+  const [accountId, setAccountId] = useState(initialAccount)
   const [status, setStatus] = useState("new")
   const [notes, setNotes] = useState("")
+  const [token, setToken] = useState("")
+  const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(Boolean(initialAccount))
   const [error, setError] = useState<string | null>(null)
 
-  // Account data
   const [account, setAccount] = useState<any>(null)
   const [transactions, setTransactions] = useState<any[]>([])
   const [connectedAccounts, setConnectedAccounts] = useState<any[]>([])
 
-  const openInvestigation = async () => {
-    if (!accountId) return
-    setLoading(true)
-    setError(null)
-    try {
-      const [acctData, txData] = await Promise.all([
-        api.get<any>(`/api/accounts/${accountId}`),
-        api.get<any>(`/api/accounts/${accountId}/transactions`),
-      ])
-      setAccount(acctData)
-      setTransactions(txData.transactions || [])
-      setConnectedAccounts(acctData.connected_accounts || [])
-      if (acctData) {
-        setStatus(acctData.risk_score >= 75 ? "escalated" : acctData.risk_score >= 50 ? "under_review" : "new")
-      }
-    } catch (err: any) {
-      setError(err.message || "Failed to load investigation data")
-    } finally {
-      setLoading(false)
-    }
+  function openInvestigation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setAccountId(input.trim())
   }
 
   useEffect(() => {
-    if (accountId) {
-      openInvestigation()
-    }
+    if (!accountId) return
+    let ignore = false
+    const path = `/api/accounts/${encodeURIComponent(accountId)}`
+    setLoading(true)
+    setError(null)
+    setAccount(null)
+    setSaved(false)
+    setNotes("")
+    Promise.all([api.get<any>(path), api.get<any>(`${path}/transactions`)]).then(([acctData, txData]) => {
+      if (!ignore) {
+        setAccount(acctData)
+        setTransactions(txData.transactions || [])
+        setConnectedAccounts(acctData.connected_accounts || [])
+        setStatus(acctData.risk_score >= 75 ? "escalated" : acctData.risk_score >= 50 ? "under_review" : "new")
+      }
+    }).catch(error => {
+      if (!ignore) setError(typeof error.details === "string" ? error.details : "Could not load this account.")
+    }).finally(() => {
+      if (!ignore) setLoading(false)
+    })
+    return () => { ignore = true }
   }, [accountId])
 
   const saveStatus = async () => {
-    if (!accountId) return
+    if (!accountId || !account) return
     setSaving(true)
+    setSaved(false)
+    setError(null)
     try {
-      await api.patch(`/api/investigations/case-${accountId}`, {
-        status,
-        notes,
-      })
-    } catch (err: any) {
-      // Investigation may not exist yet, try creating it
-      try {
-        await api.post(`/api/investigations`, {
-          account_id: accountId,
-          status,
-          notes,
-          risk_score: account?.risk_score || 0,
-        })
-      } catch (createErr: any) {
-        setError(createErr.message || "Failed to save investigation")
-      }
+      await api.post("/api/investigations", {
+        account_id: accountId, status, notes, risk_score: account.risk_score,
+      }, token.trim() ? { "X-Operator-Token": token.trim() } : undefined)
+      setSaved(true)
+    } catch (error: any) {
+      setError(typeof error.details === "string" ? error.details : "Failed to save investigation.")
     } finally {
       setSaving(false)
     }
@@ -110,29 +116,31 @@ export default function InvestigationWorkspace() {
       {/* Search bar */}
       <Card>
         <CardContent className="p-5">
-          <div className="flex gap-3 md:flex-row flex-col">
+          <form className="flex gap-3 md:flex-row flex-col" onSubmit={openInvestigation}>
             <div className="relative flex-1">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
               <Input
-                placeholder="Enter account ID to investigate…"
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
+                aria-label="Account ID"
+                placeholder="Origin or Destination ID"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
                 className="pl-10"
               />
             </div>
             <Button
-              onClick={openInvestigation}
-              disabled={!accountId || loading}
+              type="submit"
+              disabled={!input.trim() || loading || saving}
               className="w-auto"
             >
               {loading ? <Search size={16} className="animate-spin mr-2" /> : <User size={16} className="mr-2" />}
               {loading ? "Loading…" : "Open investigation"}
             </Button>
-          </div>
+          </form>
+          <p className="mt-3 text-sm text-slate-600">Use a <code>nameOrig</code> or <code>nameDest</code> value from your CSV, or select <strong>Investigate origin</strong> in <Link href="/transactions" className="font-medium text-teal-800 underline">Transactions</Link>.</p>
         </CardContent>
       </Card>
 
-      {!accountId || loading ? null : (
+      {!account || loading ? null : (
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -248,6 +256,11 @@ export default function InvestigationWorkspace() {
                       ))}
                     </select>
                   </div>
+                  <label className="grid gap-1.5 text-xs text-slate-600">
+                    Operator token for saving
+                    <Input type="password" autoComplete="off" placeholder="From Render Environment" value={token}
+                      onChange={(event) => setToken(event.target.value)} />
+                  </label>
                   <div className="flex items-end">
                     <Button
                       disabled={saving || !accountId}
@@ -257,6 +270,7 @@ export default function InvestigationWorkspace() {
                       {saving ? " Saving…" : " Save status"}
                     </Button>
                   </div>
+                  {saved && <p role="status" className="text-sm font-medium text-teal-800">Investigation saved.</p>}
                 </div>
 
                 <div>

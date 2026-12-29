@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, Index
+from sqlalchemy import Column, Integer, String, Float, DateTime, Boolean, ForeignKey, Index, JSON
 from sqlalchemy.sql import func
 
 from app.db.base import Base
@@ -97,3 +97,10 @@ class ActiveDataset(Base):
     id = Column(Integer, primary_key=True, index=True)
     dataset_id = Column(String, unique=True, index=True)
     set_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class DatasetRows(Base):
+    __tablename__ = "dataset_rows"
+
+    dataset_id = Column(String, ForeignKey("datasets.dataset_id", ondelete="CASCADE"), primary_key=True)
+    rows = Column(JSON, nullable=False)

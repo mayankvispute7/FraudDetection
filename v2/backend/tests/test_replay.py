@@ -1,20 +1,9 @@
-import os
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
-from fastapi.testclient import TestClient
-from pydantic import SecretStr
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
-from app.core.config import settings
-from app.db.session import get_db
-from app.main import app
 from app.services.replay import build_events, score_event
 
 
@@ -25,42 +14,8 @@ def test_seeded_events_and_rules():
     assert [score_event(event)[0] for event in events] == [0, 0, 65, 75, 50, 0, 15, 75]
 
 
-@pytest.fixture
-def replay_client(monkeypatch):
-    dsn = os.getenv("REPLAY_TEST_DATABASE_URL")
-    if not dsn:
-        pytest.skip("Set REPLAY_TEST_DATABASE_URL to run the PostgreSQL replay integration tests.")
-    schema = f"replay_test_{uuid4().hex}"
-    admin = create_engine(dsn)
-    with admin.begin() as connection:
-        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-    test_engine = create_engine(dsn, connect_args={"options": f"-c search_path={schema}"})
-
-    def test_db():
-        with Session(test_engine) as session:
-            yield session
-
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    try:
-        with test_engine.begin() as connection:
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
-            command.upgrade(config, "head")
-        app.dependency_overrides[get_db] = test_db
-        monkeypatch.setattr(settings, "OPERATOR_TOKEN", SecretStr("integration-test-token"))
-        monkeypatch.setattr(settings, "PUBLIC_PREVIEW", True)
-        with TestClient(app) as client:
-            yield client, test_engine
-    finally:
-        app.dependency_overrides.pop(get_db, None)
-        test_engine.dispose()
-        with admin.begin() as connection:
-            connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
-        admin.dispose()
-
-
-def test_replay_and_case_review(replay_client):
-    client, engine = replay_client
+def test_replay_and_case_review(postgres_client):
+    client, engine = postgres_client
     headers = {"X-Operator-Token": "integration-test-token"}
     run = "/api/replay/runs"
     payments = "/api/replay/payments"
@@ -99,8 +54,8 @@ def test_replay_and_case_review(replay_client):
     assert reloaded["review_case"] == result.json()
 
 
-def test_replay_rolls_back_when_case_creation_fails(replay_client):
-    client, engine = replay_client
+def test_replay_rolls_back_when_case_creation_fails(postgres_client):
+    client, engine = postgres_client
     headers = {"X-Operator-Token": "integration-test-token"}
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE replay_cases ADD CONSTRAINT reject_case CHECK (false)"))

@@ -83,17 +83,18 @@ class ApiClient {
     })
   }
 
-  delete<T>(path: string): Promise<T> {
-    return this.request<T>(path, { method: "DELETE" })
+  delete<T>(path: string, headers?: HeadersInit): Promise<T> {
+    return this.request<T>(path, { method: "DELETE", headers })
   }
 
   // Multipart file upload
-  async uploadFile(path: string, file: File): Promise<any> {
+  async uploadFile<T>(path: string, file: File, headers?: HeadersInit): Promise<T> {
     const formData = new FormData()
     formData.append("file", file)
     const res = await fetch(`${this.baseUrl}${path}`, {
       method: "POST",
       body: formData,
+      headers,
     })
     if (!res.ok) {
       let detail: any = undefined

@@ -2,12 +2,11 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Activity, BarChart3, ClipboardList, CreditCard, Database, FlaskConical, LayoutDashboard, Settings, Share2, TriangleAlert, Users } from "lucide-react"
+import { Activity, BarChart3, ClipboardList, CreditCard, Database, LayoutDashboard, Settings, Share2, TriangleAlert, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const navigation = [
   { label: "Command Center", href: "/", icon: LayoutDashboard },
-  { label: "Guided Demo", href: "/demo", icon: FlaskConical },
   { label: "Transactions", href: "/transactions", icon: CreditCard },
   { label: "Payment Replay", href: "/replay", icon: ClipboardList },
   { label: "Network", href: "/network", icon: Share2 },
@@ -30,7 +29,6 @@ export function Sidebar() {
           </span>
           SentinelX
         </Link>
-        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 lg:hidden">Synthetic data</span>
       </div>
       <nav aria-label="Main navigation" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-1 lg:flex-col lg:overflow-y-auto">
         {navigation.map(({ label, href, icon: Icon }) => {
@@ -52,7 +50,7 @@ export function Sidebar() {
         })}
       </nav>
       <div className="mx-5 mb-5 hidden items-center gap-2 border-t border-slate-200 pt-4 text-xs text-slate-600 lg:flex">
-        <span className="size-2 rounded-full bg-teal-600" /> Synthetic data workspace
+        <span className="size-2 rounded-full bg-teal-600" /> Transaction analysis workspace
       </div>
     </aside>
   )

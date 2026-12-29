@@ -1,10 +1,11 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import cytoscape, { type Core, type EdgeSingular, type ElementDefinition } from "cytoscape"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
-import { demoGraph } from "@/lib/demo"
+import { accountPath } from "@/lib/accounts"
 
 interface GraphNode {
   id: string
@@ -29,16 +30,15 @@ interface GraphData {
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
 
-export function CytoscapeGraph({ account, hops, demo }: { account: string; hops: number; demo: boolean }) {
+export function CytoscapeGraph({ account, hops }: { account: string; hops: number }) {
   const container = useRef<HTMLDivElement>(null)
   const graph = useRef<Core | null>(null)
-  const [data, setData] = useState<GraphData | null>(() => demo ? demoGraph(account, hops) : null)
+  const [data, setData] = useState<GraphData | null>(null)
   const [error, setError] = useState(false)
   const [selected, setSelected] = useState(account)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (demo) return
     let ignore = false
     setData(null)
     setError(false)
@@ -48,7 +48,7 @@ export function CytoscapeGraph({ account, hops, demo }: { account: string; hops:
       if (!ignore) setError(true)
     })
     return () => { ignore = true }
-  }, [account, hops, demo, attempt])
+  }, [account, hops, attempt])
 
   useEffect(() => {
     if (!data?.nodes.length || !container.current) return
@@ -138,6 +138,9 @@ export function CytoscapeGraph({ account, hops, demo }: { account: string; hops:
             {data.nodes.map(node => <option key={node.id} value={node.id}>{node.label}</option>)}
           </select>
         </label>
+        <Link href={accountPath("/investigation", selected)} className="rounded-md border border-teal-200 bg-teal-50 px-3 py-2 font-medium text-teal-900 hover:bg-teal-100">
+          Investigate selected account
+        </Link>
         {inspected && (
           <dl className="flex flex-wrap gap-x-6 gap-y-3 pb-1">
             <div><dt className="text-slate-600">Incoming</dt><dd className="font-semibold tabular-nums">{money.format(inspected.incoming_volume)}</dd></div>

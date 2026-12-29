@@ -141,43 +141,39 @@ def _load_artifacts():
     return model, scaler, feature_cols
 
 
-def score_account(account_id: str, df: pd.DataFrame, G=None) -> dict:
-    """Score a single account. Returns risk score (0-100) and category."""
+def score_accounts(features: pd.DataFrame) -> dict:
+    """Score a frame of account features with a single model evaluation."""
+    if features.empty:
+        return {}
+
     model, scaler, feature_cols = _load_artifacts()
+    columns = FEATURE_COLUMNS if model is None else feature_cols
+    inputs = features[columns].fillna(0)
     if model is None:
-        # Heuristic fallback when no model trained
-        feats = account_features(df)
-        row = feats[feats["account_id"] == account_id]
-        if row.empty:
-            return {"risk_score": 0.0, "risk_category": "low", "features": {}}
-        r = row.iloc[0]
-        score = min(
-            100,
-            20 * r["passthrough_ratio"]
-            + 20 * r["cashout_rate"]
-            + 10 * min(r["burst_score"], 1)
-            + 5 * min(r["transaction_count"] / 100, 1),
-        )
-        return {
-            "risk_score": round(score, 1),
-            "risk_category": _category(score),
-            "features": r[FEATURE_COLUMNS].fillna(0).to_dict(),
+        scores = (
+            20 * inputs["passthrough_ratio"]
+            + 20 * inputs["cashout_rate"]
+            + 10 * inputs["burst_score"].clip(upper=1)
+            + 5 * (inputs["transaction_count"] / 100).clip(upper=1)
+        ).clip(upper=100)
+    else:
+        scores = model.predict_proba(scaler.transform(inputs))[:, 1] * 100
+
+    result = {}
+    for account, value, row in zip(features["account_id"], scores, inputs.to_dict(orient="records")):
+        rounded = round(float(value), 1)
+        result[account] = {
+            "risk_score": rounded,
+            "risk_category": _category(float(value) if model is None else rounded),
+            "features": row,
         }
+    return result
 
-    feats = account_features(df)
-    row = feats[feats["account_id"] == account_id]
-    if row.empty:
-        return {"risk_score": 0.0, "risk_category": "low", "features": {}}
 
-    X = row[feature_cols].fillna(0)
-    Xs = scaler.transform(X)
-    prob = float(model.predict_proba(Xs)[:, 1][0])
-    score = round(prob * 100, 1)
-    return {
-        "risk_score": score,
-        "risk_category": _category(score),
-        "features": X.iloc[0].to_dict(),
-    }
+def score_account(account_id: str, df: pd.DataFrame, G=None) -> dict:
+    features = account_features(df)
+    row = features[features["account_id"] == account_id]
+    return score_accounts(row).get(account_id, {"risk_score": 0.0, "risk_category": "low", "features": {}})
 
 
 def _category(score: float) -> str:

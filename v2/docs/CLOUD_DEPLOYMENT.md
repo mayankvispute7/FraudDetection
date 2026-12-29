@@ -37,6 +37,8 @@ Set these deployment variables in the provider dashboards.
 
 Open Payment Replay, submit seed 42 twice, confirm the first run creates eight payments and three cases and the second creates none, then review one case. Restart the API and check that the review remains. Run a V1 smoke check before promoting links or routing real visitors to V2.
 
+For dataset analysis, open **Data Explorer → Upload transaction CSV**. Use the downloadable PaySim template and the Render operator token. Uploading activates the file for Transactions, Network, and Investigations. The hosted workspace uses shared datasets, so use synthetic or anonymized rows. Use the exact value from `nameOrig` or `nameDest` when entering an account ID, or open an account directly from the transaction table.
+
 - [Neon connection strings](https://neon.com/docs/connect/connect-from-any-app)
 - [Render auto-deploy](https://render.com/docs/deploys)
 - [Vercel monorepo root directories](https://vercel.com/docs/monorepos)

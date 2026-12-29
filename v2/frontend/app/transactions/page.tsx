@@ -1,17 +1,15 @@
 "use client"
 
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
-import { FormEvent, Suspense, useEffect, useState } from "react"
-import { ArrowDown, ArrowRight, ArrowUp, RefreshCw } from "lucide-react"
-import { DemoSteps } from "@/components/demo/demo-steps"
+import { FormEvent, useEffect, useState } from "react"
+import { RefreshCw, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Table, Thead, Tbody, Tr, Th, Td } from "@/components/ui/table"
 import { api } from "@/lib/api"
-import { DEMO_ACCOUNT, DEMO_TRANSACTIONS_PATH, demoTransactions, demoTypes, networkPath } from "@/lib/demo"
+import { accountPath } from "@/lib/accounts"
 
 interface Transaction {
   id: number
@@ -33,31 +31,16 @@ const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD
 const selectClass = "h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-normal focus-visible:outline-teal-700"
 
 export default function TransactionsPage() {
-  return (
-    <Suspense fallback={<p role="status">Loading transactions…</p>}>
-      <TransactionRoute />
-    </Suspense>
-  )
-}
-
-function TransactionRoute() {
-  const demo = useSearchParams().get("demo") === "1"
-  return <TransactionIntelligence key={String(demo)} demo={demo} />
-}
-
-function TransactionIntelligence({ demo }: { demo: boolean }) {
   const [draft, setDraft] = useState(initialFilters)
   const [filters, setFilters] = useState(initialFilters)
   const [page, setPage] = useState(1)
   const [live, setLive] = useState<{ items: Transaction[]; total: number }>({ items: [], total: 0 })
-  const [descending, setDescending] = useState(false)
-  const [loading, setLoading] = useState(!demo)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [refresh, setRefresh] = useState(0)
-  const pageSize = demo ? 10 : 50
+  const pageSize = 50
 
   useEffect(() => {
-    if (demo) return
     let ignore = false
     setLoading(true)
     setError("")
@@ -79,19 +62,9 @@ function TransactionIntelligence({ demo }: { demo: boolean }) {
       if (!ignore) setLoading(false)
     })
     return () => { ignore = true }
-  }, [demo, filters, page, pageSize, refresh])
+  }, [filters, page, pageSize, refresh])
 
-  const q = filters.search.toLowerCase().replace(/^#/, "")
-  const minimum = Number(filters.minAmount)
-  const matches = demo ? demoTransactions.filter(tx =>
-    (!q || tx.name_orig.toLowerCase().includes(q) || tx.name_dest.toLowerCase().includes(q) || String(tx.id) === q) &&
-    (!filters.type || tx.type === filters.type) &&
-    (!filters.risk || tx.risk_category === filters.risk) &&
-    tx.amount >= minimum
-  ) : live.items
-  const sorted = [...matches].sort((a, b) => descending ? b.id - a.id : a.id - b.id)
-  const data = demo ? sorted.slice((page - 1) * pageSize, page * pageSize) : sorted
-  const total = demo ? matches.length : live.total
+  const { items: data, total } = live
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
@@ -108,41 +81,34 @@ function TransactionIntelligence({ demo }: { demo: boolean }) {
 
   return (
     <div className="space-y-6">
-      {demo && <DemoSteps current="Transactions" />}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-950">{demo ? "Demo transactions" : "Transaction Intelligence"}</h1>
-          <p className="mt-1 text-slate-600">{demo
-            ? "Search for RELAY-01 to see its incoming and outgoing transfers, then open an account in the network."
-            : "Explore transactions by account, type, amount, or risk level."}</p>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-950">Transaction Intelligence</h1>
+          <p className="mt-1 text-slate-600">Use an Origin or Destination ID from this table to open an account’s network or investigation.</p>
         </div>
-        {demo ? (
-          <Link href={networkPath(DEMO_ACCOUNT, true)} className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">
-            Open relay network <ArrowRight size={16} aria-hidden="true" />
+        <div className="flex flex-wrap gap-2">
+          <Link href="/data-explorer#upload" className="inline-flex items-center gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-medium text-teal-900 hover:bg-teal-100">
+            <Upload size={15} aria-hidden="true" /> Upload CSV
           </Link>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <Link href={DEMO_TRANSACTIONS_PATH} className="rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-medium text-teal-900 hover:bg-teal-100">Try demo transactions</Link>
-            <Button variant="outline" size="sm" disabled={loading} onClick={() => setRefresh(n => n + 1)}>
-              <RefreshCw size={15} className="mr-2" aria-hidden="true" /> Refresh
-            </Button>
-          </div>
-        )}
+          <Button variant="outline" size="sm" disabled={loading} onClick={() => setRefresh(n => n + 1)}>
+            <RefreshCw size={15} className="mr-2" aria-hidden="true" /> Refresh
+          </Button>
+        </div>
       </header>
 
       <Card>
         <CardContent className="p-5">
           <form onSubmit={applyFilters} className="flex flex-wrap items-end gap-3">
             <label className="grid min-w-48 flex-1 gap-1 text-sm font-medium">
-              {demo ? "Account or transaction ID" : "Account"}
-              <Input placeholder={demo ? "e.g. RELAY-01" : "Enter an account or ID"} value={draft.search}
+              Account ID
+              <Input placeholder="Origin or Destination ID" value={draft.search}
                 onChange={event => setDraft({ ...draft, search: event.target.value })} />
             </label>
             <label className="grid gap-1 text-sm font-medium">
               Type
               <select className={selectClass} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value })}>
                 <option value="">All types</option>
-                {(demo ? demoTypes : transactionTypes).map(type => <option key={type} value={type}>{type.replaceAll("_", " ")}</option>)}
+                {transactionTypes.map(type => <option key={type} value={type}>{type.replaceAll("_", " ")}</option>)}
               </select>
             </label>
             <label className="grid gap-1 text-sm font-medium">
@@ -166,19 +132,14 @@ function TransactionIntelligence({ demo }: { demo: boolean }) {
       <Card aria-busy={loading}>
         <CardHeader>
           <CardTitle>{loading ? "Loading transactions…" : `${total} transactions found`}</CardTitle>
-          {demo && <p className="text-sm text-slate-600">Scores use illustrative amount and payment-type rules. Select an origin or destination to trace its connections.</p>}
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
             <Table className="whitespace-nowrap">
               <Thead>
                 <Tr>
-                  <Th scope="col" aria-sort={demo ? descending ? "descending" : "ascending" : undefined}>
-                    {demo ? <button type="button" className="inline-flex items-center gap-1.5" onClick={() => { setDescending(v => !v); setPage(1) }}>
-                      ID {descending ? <ArrowDown size={14} aria-hidden="true" /> : <ArrowUp size={14} aria-hidden="true" />}
-                    </button> : "ID"}
-                  </Th>
-                  {["Origin", "Destination", "Amount", "Type", "Step", "Risk score", "Risk level", "Status"].map(label =>
+                  <Th scope="col">ID</Th>
+                  {["Origin", "Destination", "Amount", "Type", "Step", "Risk score", "Risk level", "Status", "Actions"].map(label =>
                     <Th key={label} scope="col">{label}</Th>)}
                 </Tr>
               </Thead>
@@ -188,7 +149,7 @@ function TransactionIntelligence({ demo }: { demo: boolean }) {
                     <Td className="font-mono text-xs">#{tx.id}</Td>
                     {[tx.name_orig, tx.name_dest].map((account, index) => (
                       <Td key={index} className="font-mono text-xs">
-                        <Link href={networkPath(account, demo)} className="rounded text-teal-800 underline decoration-teal-200 underline-offset-4 hover:decoration-teal-700">
+                        <Link href={accountPath("/network", account)} className="rounded text-teal-800 underline decoration-teal-200 underline-offset-4 hover:decoration-teal-700">
                           {account}
                         </Link>
                       </Td>
@@ -199,10 +160,16 @@ function TransactionIntelligence({ demo }: { demo: boolean }) {
                     <Td className="tabular-nums">{tx.risk_score.toFixed(1)}</Td>
                     <Td><Badge variant={riskLevels.find(level => level === tx.risk_category) ?? "secondary"}>{tx.risk_category}</Badge></Td>
                     <Td><Badge variant={tx.is_flagged_fraud ? "high" : "low"}>{tx.status ?? (tx.is_flagged_fraud ? "Suspicious" : "Clean")}</Badge></Td>
+                    <Td>
+                      <Link href={accountPath("/investigation", tx.name_orig)} className="font-medium text-teal-800 underline underline-offset-4"
+                        aria-label={`Investigate origin account ${tx.name_orig} for transaction ${tx.id}`}>
+                        Investigate origin
+                      </Link>
+                    </Td>
                   </Tr>
                 ))}
                 {!loading && !error && data.length === 0 && (
-                  <Tr><Td colSpan={9} className="py-8 text-center text-slate-600">No transactions match your filters.</Td></Tr>
+                  <Tr><Td colSpan={10} className="py-8 text-center text-slate-600">No transactions match your filters.</Td></Tr>
                 )}
               </Tbody>
             </Table>

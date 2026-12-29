@@ -1,47 +1,37 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Query
-from fastapi.responses import JSONResponse
-from sqlalchemy.orm import Session
-from sqlalchemy import text
-import pandas as pd
 import io
-import os
-import uuid
 import json
+import logging
+import os
+from uuid import uuid4
+
+import pandas as pd
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Query
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.orm import Session
 
 from app.db.session import get_db, engine
-from app.db.base import Base
 from app.core.config import settings
-from app.services.ingestion import load_csv, validate_schema, clean
+from app.models.transaction import Dataset, DatasetRows
+from app.services.ingestion import clean
 from app.services.features import account_features
 from app.services.graph import build_graph, subgraph as nx_subgraph, graph_stats
-from app.services.risk import train_models, score_account, FEATURE_COLUMNS, _category
+from app.services.risk import train_models, score_account, score_accounts
 from app.services.dataset import (
-    save_uploaded_file, validate_dataset, list_datasets, get_dataset,
-    get_active_dataset, activate_dataset, delete_dataset, process_dataset,
-    load_csv_file, set_active_df, get_active_df,
+    MAX_CSV_BYTES, active_dataset_id, delete_dataset, get_dataset, list_datasets,
+    lock_dataset_selection, parse_dataset, process_dataset, read_active_dataset, select_dataset,
 )
-from app.services.transactions import (
-    get_transactions, get_transaction, get_account, upsert_account,
-)
-from app.services.investigations import (
-    list_investigations, get_investigation, create_or_update,
-)
-from app.schemas.transaction import TransactionOut, TransactionListOut, RiskExplanation, SubgraphOut
-from app.schemas.alert import AlertOut, AlertListOut
+from app.services.investigations import list_investigations, get_investigation, create_or_update
+from app.schemas.transaction import TransactionListOut
+from app.schemas.alert import AlertListOut
 from app.schemas.investigation import (
     InvestigationOut, InvestigationListOut, InvestigationCreate, InvestigationUpdate,
 )
-from app.schemas.metrics import KPIOut, ModelMetricOut
-from app.models.transaction import Transaction, Account, Alert, Investigation, Dataset, ActiveDataset
+from app.schemas.metrics import KPIOut
 
 router = APIRouter()
-
-# In-memory demo store (used when PostgreSQL is unavailable)
-_demo = {"df": None, "graph": None, "features": None, "trained": False}
-
-# In-memory dataset store (fallback when PostgreSQL is unavailable)
-_memory_datasets = {}  # dataset_id -> dict
-_memory_active_dataset_id = None
+logger = logging.getLogger(__name__)
+_demo = {"df": None, "trained": False}
 
 
 def _ensure_demo():
@@ -54,8 +44,8 @@ def _demo_data() -> pd.DataFrame:
     """Embedded sample data so the app runs without a real dataset."""
     rows = []
     types = ["CASH_OUT", "TRANSFER", "DEBIT", "PAYMENT", "CASH_IN"]
-    import random
-    random.seed(42)
+    from random import Random
+    random = Random(42)
     accts = [f"C{i:06d}" for i in range(1, 60)]
     for i in range(1, 501):
         o = random.choice(accts)
@@ -88,68 +78,32 @@ def _db_available() -> bool:
         return False
 
 
-def _try_db_operation(operation, fallback=None):
-    """Attempt a database operation, returning fallback on failure."""
-    if not _db_available():
-        return fallback
+def _get_active_dataframe(db: Session) -> pd.DataFrame:
     try:
-        db = next(get_db())
-        try:
-            result = operation(db)
-            db.close()
-            return result
-        except Exception:
-            try:
-                db.close()
-            except Exception:
-                pass
-            return fallback
-    except Exception:
-        return fallback
+        rows = read_active_dataset(db)
+    except FileNotFoundError as error:
+        raise HTTPException(409, "The active dataset has no stored rows. Upload the CSV again.") from error
+    except (OperationalError, ProgrammingError) as error:
+        if settings.PUBLIC_PREVIEW:
+            logger.warning("Unable to read dataset storage: %s", type(error).__name__)
+            raise HTTPException(503, "Dataset storage is temporarily unavailable.") from error
+        rows = None
+    return rows if rows is not None else _ensure_demo()
 
 
-def _get_active_dataframe(db: Session = None) -> pd.DataFrame:
-    """Get the active dataset dataframe. Priority: DB > cache > demo."""
-    # Try database first
-    if db is not None and _db_available():
-        active = get_active_dataset(db)
-        if active:
-            # Load from DB transactions
-            txs = db.query(Transaction).all()
-            if txs:
-                df = pd.DataFrame([{
-                    "step": t.step,
-                    "type": t.type,
-                    "amount": t.amount,
-                    "nameOrig": t.name_orig,
-                    "nameDest": t.name_dest,
-                    "oldbalanceOrg": t.old_balance_org,
-                    "newbalanceOrig": t.new_balance_orig,
-                    "oldbalanceDest": t.old_balance_dest,
-                    "newbalanceDest": t.new_balance_dest,
-                    "isFraud": int(t.is_fraud),
-                } for t in txs])
-                return clean(df)
-
-    # Try in-memory cache
-    cached_df, _ = get_active_df()
-    if cached_df is not None:
-        return cached_df
-
-    # Fall back to demo
-    return _ensure_demo()
+def _storage_session(db: Session = Depends(get_db)):
+    try:
+        yield db
+    except (OperationalError, ProgrammingError) as error:
+        db.rollback()
+        logger.warning("Storage operation failed: %s", type(error).__name__)
+        raise HTTPException(503, "Dataset storage is temporarily unavailable.") from error
 
 
 def _compute_transaction_risk(df: pd.DataFrame) -> pd.DataFrame:
     """Compute risk score and category for each transaction based on its origin account."""
     feats = account_features(df)
-    risk_map = {}
-    for _, r in feats.iterrows():
-        s = score_account(r["account_id"], df)
-        risk_map[r["account_id"]] = {
-            "risk_score": s["risk_score"],
-            "risk_category": s["risk_category"],
-        }
+    risk_map = score_accounts(feats)
 
     df = df.copy()
     df["_risk_score"] = df["name_orig"].map(lambda a: risk_map.get(a, {}).get("risk_score", 0.0))
@@ -170,271 +124,114 @@ def health():
 # Dataset Management
 # ---------------------------------------------------------------------------
 @router.post("/ingest")
-def ingest(file: UploadFile = File(...)):
-    """Upload and validate a CSV dataset."""
-    contents = file.file.read()
-    df = pd.read_csv(io.BytesIO(contents))
+def ingest(file: UploadFile = File(...), db: Session = Depends(_storage_session)):
+    """Validate a CSV, store its rows, and activate it in one transaction."""
+    contents = file.file.read(MAX_CSV_BYTES + 1)
+    if len(contents) > MAX_CSV_BYTES:
+        raise HTTPException(413, "Choose a CSV of 4 MiB or less.")
+    try:
+        cleaned, report = parse_dataset(contents)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
 
-    # Validate schema before processing
-    missing = validate_schema(df)
-    if missing:
-        raise HTTPException(status_code=400, detail=f"Missing required columns: {missing}")
-
-    # Generate validation report
-    val_report = validate_dataset(df)
-
-    if not val_report["is_valid"]:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "message": "Dataset validation failed",
-                "validation_report": val_report,
-            },
-        )
-
-    # Clean the data
-    cleaned = clean(df)
-
-    # Save file to disk
-    file_path = save_uploaded_file(contents, file.filename)
-
-    # Create dataset record
-    dataset_id = f"DS-{uuid.uuid4().hex[:8]}"
-    ds_record = {
-        "dataset_id": dataset_id,
-        "filename": os.path.basename(file_path),
-        "original_filename": file.filename,
-        "row_count": int(len(cleaned)),
-        "column_count": int(len(cleaned.columns)),
-        "invalid_row_count": int(val_report.get("invalid_amounts", 0) + val_report.get("duplicate_records", 0)),
-        "dataset_type": "paysim",
-        "processing_status": "ready",
-        "is_active": False,
-        "schema_info": list(cleaned.columns),
-        "validation_report": val_report,
-        "processing_errors": [],
-        "file_path": file_path,
-        "df": cleaned,
-        "upload_timestamp": pd.Timestamp.utcnow().isoformat(),
-    }
-
-    # Persist to DB if available
-    db_saved = False
-    if _db_available():
-        try:
-            db = next(get_db())
-            replay_tables = {"replay_payments", "replay_cases"}
-            Base.metadata.create_all(
-                bind=engine,
-                tables=[table for name, table in Base.metadata.tables.items() if name not in replay_tables],
-            )
-            ds = Dataset(
-                dataset_id=dataset_id,
-                filename=os.path.basename(file_path),
-                original_filename=file.filename,
-                row_count=int(len(cleaned)),
-                column_count=int(len(cleaned.columns)),
-                invalid_row_count=int(val_report.get("invalid_amounts", 0) + val_report.get("duplicate_records", 0)),
-                dataset_type="paysim",
-                processing_status="ready",
-                is_active=False,
-                schema_info=json.dumps(list(cleaned.columns)),
-                validation_report=json.dumps(val_report),
-                processing_errors=json.dumps([]),
-                file_path=file_path,
-            )
-            db.add(ds)
-            db.commit()
-            db.refresh(ds)
-
-            # Persist transactions
-            for _, r in cleaned.iterrows():
-                tx = Transaction(
-                    step=int(r["step"]),
-                    type=str(r["type"]),
-                    amount=float(r["amount"]),
-                    name_orig=str(r["name_orig"]),
-                    name_dest=str(r["name_dest"]),
-                    old_balance_org=float(r["old_balance_org"]),
-                    new_balance_orig=float(r["new_balance_orig"]),
-                    old_balance_dest=float(r["old_balance_dest"]),
-                    new_balance_dest=float(r["new_balance_dest"]),
-                    is_fraud=bool(r["is_fraud"]),
-                )
-                db.add(tx)
-            db.commit()
-            db.close()
-            db_saved = True
-        except Exception:
-            pass
-
-    if not db_saved:
-        # Store in memory
-        _memory_datasets[dataset_id] = ds_record
-
-    # Process: compute features, build graph
-    processing = process_dataset(cleaned, val_report)
-
-    # Set as active in memory cache
-    set_active_df(cleaned, dataset_id)
-    _demo["df"] = cleaned
-    _demo["graph"] = None
+    filename = (file.filename or "").replace("\x00", "").replace("\\", "/").rsplit("/", 1)[-1][:255]
+    filename = filename or "transactions.csv"
+    dataset_id = f"DS-{uuid4().hex}"
+    summary = process_dataset(cleaned)
+    dataset = Dataset(
+        dataset_id=dataset_id,
+        filename=filename,
+        original_filename=filename,
+        row_count=len(cleaned),
+        column_count=len(cleaned.columns),
+        invalid_row_count=0,
+        dataset_type="paysim",
+        processing_status="ready",
+        is_active=False,
+        schema_info=json.dumps(list(cleaned.columns)),
+        validation_report=json.dumps(report),
+        processing_errors="[]",
+    )
+    lock_dataset_selection(db)
+    db.add(dataset)
+    db.flush()
+    db.add(DatasetRows(dataset_id=dataset_id, rows=cleaned.to_dict(orient="records")))
+    select_dataset(db, dataset)
+    db.commit()
     _demo["trained"] = False
 
     return {
         "status": "loaded",
         "dataset_id": dataset_id,
-        "filename": file.filename,
-        "rows": int(len(cleaned)),
+        "filename": filename,
+        "rows": len(cleaned),
         "columns": list(cleaned.columns),
-        "fraud_cases": int(cleaned["is_fraud"].sum()),
-        "validation_report": val_report,
-        "processing_summary": processing,
+        "fraud_cases": summary["fraud_cases"],
+        "validation_report": report,
+        "processing_summary": summary,
     }
 
 
-def _get_memory_datasets():
-    """Helper to return memory datasets list."""
-    return list(_memory_datasets.values())
+def _dataset_summary(dataset: Dataset, active_id: str | None) -> dict:
+    active = dataset.dataset_id == active_id
+    return {
+        "dataset_id": dataset.dataset_id,
+        "filename": dataset.original_filename,
+        "row_count": dataset.row_count,
+        "column_count": dataset.column_count,
+        "invalid_row_count": dataset.invalid_row_count,
+        "dataset_type": dataset.dataset_type,
+        "processing_status": "active" if active else "ready",
+        "is_active": active,
+        "upload_timestamp": dataset.upload_timestamp,
+        "activated_at": dataset.activated_at,
+    }
 
 
 @router.get("/datasets")
-def list_datasets_endpoint():
-    """List all uploaded datasets."""
-    def _op(db):
-        datasets = list_datasets(db)
-        active = get_active_dataset(db)
-        active_id = active.dataset_id if active else None
-        return {
-            "datasets": [
-                {
-                    "dataset_id": d.dataset_id,
-                    "filename": d.original_filename,
-                    "row_count": d.row_count,
-                    "column_count": d.column_count,
-                    "invalid_row_count": d.invalid_row_count,
-                    "dataset_type": d.dataset_type,
-                    "processing_status": d.processing_status,
-                    "is_active": d.is_active,
-                    "upload_timestamp": d.upload_timestamp.isoformat() if d.upload_timestamp else None,
-                    "activated_at": d.activated_at.isoformat() if d.activated_at else None,
-                }
-                for d in datasets
-            ],
-            "active_dataset_id": active_id,
-        }
-
-    result = _try_db_operation(_op)
-    if result is not None:
-        return result
-
-    # Fall back to in-memory store
+def list_datasets_endpoint(db: Session = Depends(_storage_session)):
+    active_id = active_dataset_id(db)
     return {
-        "datasets": _get_memory_datasets(),
-        "active_dataset_id": _memory_active_dataset_id,
+        "datasets": [_dataset_summary(dataset, active_id) for dataset in list_datasets(db)],
+        "active_dataset_id": active_id,
     }
 
 
 @router.get("/datasets/{dataset_id}")
-def get_dataset_endpoint(dataset_id: str):
-    """Get dataset details."""
-    def _op(db):
-        ds = get_dataset(db, dataset_id)
-        if not ds:
-            raise HTTPException(status_code=404, detail="Dataset not found")
-        val_report = json.loads(ds.validation_report) if ds.validation_report else {}
-        return {
-            "dataset_id": ds.dataset_id,
-            "filename": ds.original_filename,
-            "row_count": ds.row_count,
-            "column_count": ds.column_count,
-            "invalid_row_count": ds.invalid_row_count,
-            "dataset_type": ds.dataset_type,
-            "processing_status": ds.processing_status,
-            "is_active": ds.is_active,
-            "upload_timestamp": ds.upload_timestamp.isoformat() if ds.upload_timestamp else None,
-            "activated_at": ds.activated_at.isoformat() if ds.activated_at else None,
-            "validation_report": val_report,
-            "schema_info": json.loads(ds.schema_info) if ds.schema_info else [],
-        }
-
-    result = _try_db_operation(_op, fallback={"__not_found__": True})
-    if result is not None and not result.get("__not_found__"):
-        return result
-    if result is not None and result.get("__not_found__"):
-        raise HTTPException(status_code=404, detail="Dataset not found")
-
-    # Fall back to in-memory store
-    if dataset_id in _memory_datasets:
-        return _memory_datasets[dataset_id]
-    raise HTTPException(status_code=404, detail="Dataset not found")
+def get_dataset_endpoint(dataset_id: str, db: Session = Depends(_storage_session)):
+    dataset = get_dataset(db, dataset_id)
+    if dataset is None:
+        raise HTTPException(404, "Dataset not found.")
+    return {
+        **_dataset_summary(dataset, active_dataset_id(db)),
+        "validation_report": json.loads(dataset.validation_report or "{}"),
+        "schema_info": json.loads(dataset.schema_info or "[]"),
+    }
 
 
 @router.post("/datasets/{dataset_id}/activate")
-def activate_dataset_endpoint(dataset_id: str):
-    """Activate a dataset."""
-    def _op(db):
-        ds = activate_dataset(db, dataset_id)
-        if not ds:
-            raise HTTPException(status_code=404, detail="Dataset not found")
-
-        # Load the dataset data into memory cache
-        if ds.file_path and os.path.exists(ds.file_path):
-            df = load_csv_file(ds.file_path)
-            cleaned = clean(df)
-        else:
-            txs = db.query(Transaction).all()
-            cleaned = clean(pd.DataFrame([{
-                "step": t.step, "type": t.type, "amount": t.amount,
-                "nameOrig": t.name_orig, "nameDest": t.name_dest,
-                "oldbalanceOrg": t.old_balance_org, "newbalanceOrig": t.new_balance_orig,
-                "oldbalanceDest": t.old_balance_dest, "newbalanceDest": t.new_balance_dest,
-                "isFraud": int(t.is_fraud),
-            } for t in txs])) if txs else None
-        if cleaned is not None:
-            set_active_df(cleaned, dataset_id)
-            _demo["df"] = cleaned
-            _demo["graph"] = None
-            _demo["trained"] = False
-        return {"status": "activated", "dataset_id": dataset_id}
-
-    result = _try_db_operation(_op)
-    if result is not None:
-        return result
-    raise HTTPException(status_code=404, detail="Dataset not found")
+def activate_dataset_endpoint(dataset_id: str, db: Session = Depends(_storage_session)):
+    lock_dataset_selection(db)
+    dataset = get_dataset(db, dataset_id)
+    if dataset is None:
+        raise HTTPException(404, "Dataset not found.")
+    if db.get(DatasetRows, dataset_id) is None and not (dataset.file_path and os.path.isfile(dataset.file_path)):
+        raise HTTPException(409, "This dataset has no saved rows. Upload the CSV again.")
+    select_dataset(db, dataset)
+    db.commit()
+    _demo["trained"] = False
+    return {"status": "activated", "dataset_id": dataset_id}
 
 
 @router.delete("/datasets/{dataset_id}")
-def delete_dataset_endpoint(dataset_id: str):
-    """Delete a dataset."""
-    def _op(db):
-        success = delete_dataset(db, dataset_id)
-        if not success:
-            raise HTTPException(status_code=404, detail="Dataset not found")
-        return {"status": "deleted", "dataset_id": dataset_id}
-
-    result = _try_db_operation(_op)
-    if result is not None:
-        cached_df, cached_id = get_active_df()
-        if cached_id == dataset_id:
-            set_active_df(None, None)
-            _demo["df"] = _ensure_demo()
-            _demo["graph"] = None
-            _demo["trained"] = False
-        return result
-
-    # Fall back to in-memory store
-    if dataset_id not in _memory_datasets:
-        raise HTTPException(status_code=404, detail="Dataset not found")
-
-    del _memory_datasets[dataset_id]
-    if _memory_active_dataset_id == dataset_id:
-        _memory_active_dataset_id = None
-        set_active_df(None, None)
-        _demo["df"] = _ensure_demo()
-        _demo["graph"] = None
-        _demo["trained"] = False
-
+def delete_dataset_endpoint(dataset_id: str, db: Session = Depends(_storage_session)):
+    lock_dataset_selection(db)
+    dataset = get_dataset(db, dataset_id)
+    if dataset is None:
+        raise HTTPException(404, "Dataset not found.")
+    delete_dataset(db, dataset)
+    db.commit()
+    _demo["trained"] = False
     return {"status": "deleted", "dataset_id": dataset_id}
 
 
@@ -449,8 +246,9 @@ def list_transactions(
     tx_type: str = Query(None),
     risk_category: str = Query(None),
     min_amount: float = Query(None),
+    db: Session = Depends(get_db),
 ):
-    df = _get_active_dataframe(None)
+    df = _get_active_dataframe(db)
     df = _compute_transaction_risk(df)
 
     fdf = df.copy()
@@ -502,8 +300,8 @@ def list_transactions(
 
 
 @router.get("/transactions/{tx_id}")
-def transaction_detail(tx_id: int):
-    df = _get_active_dataframe(None)
+def transaction_detail(tx_id: int, db: Session = Depends(get_db)):
+    df = _get_active_dataframe(db)
     df = _compute_transaction_risk(df)
 
     # tx_id maps to row index + 1 (1-based)
@@ -541,15 +339,15 @@ def transaction_detail(tx_id: int):
 # Graph
 # ---------------------------------------------------------------------------
 @router.get("/graph/subgraph")
-def graph_subgraph(account: str = Query(...), hops: int = Query(2, ge=1, le=2)):
-    df = _get_active_dataframe(None)
+def graph_subgraph(account: str = Query(...), hops: int = Query(2, ge=1, le=2), db: Session = Depends(get_db)):
+    df = _get_active_dataframe(db)
     G = build_graph(df)
     return nx_subgraph(G, account, hops=hops)
 
 
 @router.get("/graph/stats")
-def graph_stats_endpoint():
-    df = _get_active_dataframe(None)
+def graph_stats_endpoint(db: Session = Depends(get_db)):
+    df = _get_active_dataframe(db)
     G = build_graph(df)
     return graph_stats(G)
 
@@ -558,25 +356,26 @@ def graph_stats_endpoint():
 # Accounts / risk
 # ---------------------------------------------------------------------------
 @router.get("/accounts/{account_id}")
-def account_profile(account_id: str):
-    df = _get_active_dataframe(None)
+def account_profile(account_id: str, db: Session = Depends(get_db)):
+    df = _get_active_dataframe(db)
     feats = account_features(df)
     row = feats[feats["account_id"] == account_id]
     if row.empty:
         raise HTTPException(status_code=404, detail="Account not found")
     r = row.iloc[0]
-    scored = score_account(account_id, df)
+    scores = score_accounts(feats)
+    scored = scores[account_id]
 
     # Get connected accounts from graph
     G = build_graph(df)
     neighbors = []
     if account_id in G:
-        for nbr in list(G.successors(account_id)) + list(G.predecessors(account_id)):
+        for nbr in sorted(set(G.successors(account_id)) | set(G.predecessors(account_id))):
             if nbr != account_id:
                 nbr_feats = feats[feats["account_id"] == nbr]
                 if not nbr_feats.empty:
                     nr = nbr_feats.iloc[0]
-                    ns = score_account(nbr, df)
+                    ns = scores[nbr]
                     neighbors.append({
                         "account_id": nbr,
                         "incoming_volume": float(nr["incoming_volume"]),
@@ -605,9 +404,9 @@ def account_profile(account_id: str):
 
 
 @router.get("/accounts/{account_id}/transactions")
-def account_transactions(account_id: str):
+def account_transactions(account_id: str, db: Session = Depends(get_db)):
     """Get all transactions for an account (as origin or destination)."""
-    df = _get_active_dataframe(None)
+    df = _get_active_dataframe(db)
     df = _compute_transaction_risk(df)
     acct_tx = df[(df["name_orig"] == account_id) | (df["name_dest"] == account_id)]
     acct_tx = acct_tx.sort_values("step")
@@ -636,16 +435,16 @@ def account_transactions(account_id: str):
 
 
 @router.post("/model/train")
-def model_train():
-    df = _get_active_dataframe(None)
+def model_train(db: Session = Depends(get_db)):
+    df = _get_active_dataframe(db)
     result = train_models(df)
     _demo["trained"] = True
     return result
 
 
 @router.get("/model/evaluation")
-def model_evaluation():
-    df = _get_active_dataframe(None)
+def model_evaluation(db: Session = Depends(get_db)):
+    df = _get_active_dataframe(db)
     if not _demo["trained"]:
         train_models(df)
         _demo["trained"] = True
@@ -654,8 +453,8 @@ def model_evaluation():
 
 
 @router.get("/accounts/{account_id}/risk")
-def account_risk(account_id: str):
-    df = _get_active_dataframe(None)
+def account_risk(account_id: str, db: Session = Depends(get_db)):
+    df = _get_active_dataframe(db)
     return score_account(account_id, df)
 
 
@@ -663,22 +462,21 @@ def account_risk(account_id: str):
 # Alerts
 # ---------------------------------------------------------------------------
 @router.get("/alerts", response_model=AlertListOut)
-def list_alerts():
-    df = _get_active_dataframe(None)
+def list_alerts(db: Session = Depends(get_db)):
+    df = _get_active_dataframe(db)
     feats = account_features(df)
     alerts = []
-    for _, r in feats.iterrows():
-        s = score_account(r["account_id"], df)
+    for account_id, s in score_accounts(feats).items():
         if s["risk_score"] < 25:
             continue
         alerts.append({
             "id": len(alerts) + 1,
             "alert_id": f"ALT-{len(alerts) + 1:04d}",
-            "account_id": r["account_id"],
+            "account_id": account_id,
             "transaction_id": None,
             "risk_score": float(s["risk_score"]),
             "category": s["risk_category"],
-            "evidence": _evidence_for(s, r),
+            "evidence": _evidence_for(s),
             "timestamp": None,
             "investigation_status": "new",
             "related_network": "[]",
@@ -688,7 +486,7 @@ def list_alerts():
     return {"items": alerts, "total": len(alerts)}
 
 
-def _evidence_for(score: dict, row: pd.Series) -> str:
+def _evidence_for(score: dict) -> str:
     parts = []
     f = score.get("features", {})
     if f.get("passthrough_ratio", 0) > 1:
@@ -708,92 +506,47 @@ def _evidence_for(score: dict, row: pd.Series) -> str:
 # Investigations
 # ---------------------------------------------------------------------------
 @router.get("/investigations", response_model=InvestigationListOut)
-def list_investigations_endpoint(page: int = 1, page_size: int = 50):
-    if _db_available():
-        try:
-            db = next(get_db())
-            items, total = list_investigations(db, page, page_size)
-            db.close()
-            return {"items": items, "total": total}
-        except Exception:
-            pass
-    return {"items": [], "total": 0}
+def list_investigations_endpoint(page: int = 1, page_size: int = 50, db: Session = Depends(_storage_session)):
+    items, total = list_investigations(db, page, page_size)
+    return {"items": items, "total": total}
 
 
 @router.get("/investigations/{case_id}", response_model=InvestigationOut)
-def get_investigation_endpoint(case_id: str):
-    if _db_available():
-        try:
-            db = next(get_db())
-            inv = get_investigation(db, case_id)
-            db.close()
-            if inv:
-                return inv
-        except Exception:
-            pass
-    raise HTTPException(status_code=404, detail="Investigation not found")
+def get_investigation_endpoint(case_id: str, db: Session = Depends(_storage_session)):
+    investigation = get_investigation(db, case_id)
+    if investigation is None:
+        raise HTTPException(404, "Investigation not found.")
+    return investigation
 
 
 @router.post("/investigations", response_model=InvestigationOut)
-def create_investigation(payload: InvestigationCreate):
-    if _db_available():
-        try:
-            db = next(get_db())
-            result = create_or_update(
-                db, payload.account_id, payload.status, payload.risk_score, payload.notes
-            )
-            db.close()
-            return result
-        except Exception:
-            pass
-    # Return a pseudo-response when DB unavailable
-    from uuid import uuid4
-    return {
-        "id": 0,
-        "case_id": f"CASE-{str(uuid4())[:8]}",
-        "account_id": payload.account_id,
-        "status": payload.status or "new",
-        "risk_score": payload.risk_score or 0.0,
-        "notes": payload.notes or "",
-        "created_at": pd.Timestamp.utcnow().isoformat(),
-        "updated_at": pd.Timestamp.utcnow().isoformat(),
-    }
+def create_investigation(payload: InvestigationCreate, db: Session = Depends(_storage_session)):
+    return create_or_update(db, payload.account_id, payload.status, payload.risk_score, payload.notes)
 
 
 @router.patch("/investigations/{case_id}", response_model=InvestigationOut)
-def update_investigation(case_id: str, payload: InvestigationUpdate):
-    if _db_available():
-        try:
-            db = next(get_db())
-            inv = get_investigation(db, case_id)
-            if inv:
-                result = create_or_update(
-                    db, inv.account_id, payload.status, inv.risk_score, payload.notes
-                )
-                db.close()
-                return result
-            db.close()
-        except Exception:
-            pass
-    raise HTTPException(status_code=404, detail="Investigation not found")
+def update_investigation(case_id: str, payload: InvestigationUpdate, db: Session = Depends(_storage_session)):
+    investigation = get_investigation(db, case_id)
+    if investigation is None:
+        raise HTTPException(404, "Investigation not found.")
+    return create_or_update(db, investigation.account_id, payload.status, investigation.risk_score, payload.notes)
 
 
 # ---------------------------------------------------------------------------
 # Metrics / KPI
 # ---------------------------------------------------------------------------
 @router.get("/metrics", response_model=KPIOut)
-def metrics():
-    df = _get_active_dataframe(None)
+def metrics(db: Session = Depends(get_db)):
+    df = _get_active_dataframe(db)
     feats = account_features(df)
 
     # Compute risk scores for all accounts
     high_risk = []
     flagged_accounts = set()
-    for _, r in feats.iterrows():
-        s = score_account(r["account_id"], df)
+    for account_id, s in score_accounts(feats).items():
         if s["risk_score"] >= 50:
             high_risk.append(s)
-            flagged_accounts.add(r["account_id"])
+            flagged_accounts.add(account_id)
 
     mule_candidates = [s for s in high_risk if s.get("features", {}).get("passthrough_ratio", 0) > 1]
 
