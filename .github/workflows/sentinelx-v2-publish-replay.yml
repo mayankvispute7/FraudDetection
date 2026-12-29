@@ -1,0 +1,39 @@
+name: Publish SentinelX synthetic replay to S3
+
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Synthetic replay seed from 0 to 999999
+        type: number
+        default: 42
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/sentinelx-v2'
+    runs-on: ubuntu-latest
+    env:
+      REPLAY_SEED: ${{ inputs.seed }}
+      S3_BUCKET: ${{ vars.SENTINELX_S3_BUCKET }}
+    defaults:
+      run:
+        working-directory: v2/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install 'SQLAlchemy==2.0.35'
+      - run: python -m scripts.export_replay --seed "$REPLAY_SEED" > replay.json
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.SENTINELX_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.SENTINELX_AWS_REGION }}
+      - run: |
+          aws s3api put-object --bucket "$S3_BUCKET" \
+            --key "sentinelx/replays/${GITHUB_SHA}/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json" \
+            --body replay.json --content-type application/json --if-none-match '*'

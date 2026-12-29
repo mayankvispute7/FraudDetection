@@ -1,0 +1,15 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+pydantic==2.9.2
+pydantic-settings==2.14.2
+SQLAlchemy==2.0.35
+psycopg[binary]==3.3.10
+pg8000==1.31.5
+python-dotenv==1.0.1
+python-multipart==0.0.32
+pandas==2.3.3
+numpy==2.3.5
+scikit-learn==1.9.1
+xgboost==2.1.4
+networkx==3.6.1
+alembic==1.18.5
