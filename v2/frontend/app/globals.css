@@ -4,15 +4,13 @@
 
 @layer base {
   :root {
-    --background: 0 2 15;
-    --foreground: 226 25% 88%;
+    color-scheme: light;
   }
   html {
     scroll-behavior: smooth;
   }
   body {
-    background: rgb(var(--background));
-    color: rgb(var(--foreground));
+    @apply bg-slate-50 font-sans text-slate-900 antialiased;
   }
 }
 

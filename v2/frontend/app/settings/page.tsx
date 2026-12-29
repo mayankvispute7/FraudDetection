@@ -41,8 +41,8 @@ export default function Settings() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Settings</h1>
-          <p className="text-slate-400 mt-1">
+          <h1 className="text-3xl font-bold text-slate-950 tracking-tight">Settings</h1>
+          <p className="text-slate-600 mt-1">
             Platform configuration and security controls.
           </p>
         </div>
@@ -56,7 +56,7 @@ export default function Settings() {
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="space-y-2">
-              <label className="text-sm text-slate-300 font-medium">Backend API URL</label>
+              <label className="text-sm text-slate-700 font-medium">Backend API URL</label>
               <Input
                 value={API_BASE_URL}
                 readOnly
@@ -67,7 +67,7 @@ export default function Settings() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="text-sm text-slate-300 font-medium">Data Mode</div>
+                  <div className="text-sm text-slate-700 font-medium">Data Mode</div>
                   <p className="text-xs text-slate-500">
                     {demoStatus === "demo"
                       ? "Embedded synthetic data. Upload a dataset to switch to live data."
@@ -91,27 +91,26 @@ export default function Settings() {
           <CardContent className="space-y-5">
             <div className="space-y-2">
               <div className="flex items-center gap-3">
-                <Lock size={16} className="text-slate-400" />
+                <Lock size={16} className="text-slate-600" />
                 <div>
-                  <div className="text-sm text-slate-300 font-medium">API Key Protection</div>
-                  <p className="text-xs text-slate-500">Backend API routes are protected.</p>
+                  <div className="text-sm text-slate-700 font-medium">Replay permissions</div>
+                  <p className="text-xs text-slate-500">Running a replay or recording a decision requires an operator token.</p>
                 </div>
               </div>
-              <Badge variant="low" className="text-[10px]">Enabled</Badge>
             </div>
 
             <div className="space-y-2">
               <div className="flex items-center gap-3">
-                <Database size={16} className="text-slate-400" />
+                <Database size={16} className="text-slate-600" />
                 <div>
-                  <div className="text-sm text-slate-300 font-medium">Database</div>
+                  <div className="text-sm text-slate-700 font-medium">Database</div>
                   <p className="text-xs text-slate-500">PostgreSQL on port 5432 (demo mode if unavailable).</p>
                 </div>
               </div>
               <Badge variant="secondary" className="text-[10px]">Configured</Badge>
             </div>
 
-            <div className="pt-2 border-t border-slate-700">
+            <div className="pt-2 border-t border-slate-200">
               <p className="text-xs text-slate-500 leading-relaxed">
                 No secrets are hardcoded. Configuration lives in `.env` (gitignored). Real `.env`
                 files are never committed.
@@ -127,26 +126,26 @@ export default function Settings() {
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-400">Backend API</span>
+              <span className="text-slate-600">Backend API</span>
               <Badge variant={backendStatus === "online" ? "low" : "critical"}>
                 {backendStatus === "checking" ? "Checking…" : backendStatus === "online" ? "Online" : "Offline"}
               </Badge>
             </div>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-400">Demo Data</span>
+              <span className="text-slate-600">Demo Data</span>
               <Badge variant={demoStatus === "demo" ? "medium" : "low"}>
                 {demoStatus === "demo" ? "Active" : "Inactive"}
               </Badge>
             </div>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-400">Graph Engine</span>
+              <span className="text-slate-600">Graph Engine</span>
               <Badge variant="low">NetworkX</Badge>
             </div>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-400">ML Models</span>
+              <span className="text-slate-600">ML Models</span>
               <Badge variant="secondary">Baseline</Badge>
             </div>
-            <div className="pt-3 border-t border-slate-700">
+            <div className="pt-3 border-t border-slate-200">
               <Button variant="outline" size="sm" className="w-full" onClick={checkBackend}>
                 <RotateCw size={14} className="mr-2" /> Refresh status
               </Button>
@@ -156,7 +155,7 @@ export default function Settings() {
       </div>
 
       <div className="text-xs text-slate-500 mt-4">
-        Changes here affect the frontend only. Backend settings are managed in `backend/.env`.
+        Hosted backend settings are managed in Render.
       </div>
     </div>
   )

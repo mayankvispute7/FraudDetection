@@ -182,15 +182,15 @@ export function CytoscapeGraph({ account, hops = 2 }: Props) {
   }, [])
 
   return (
-    <div className="relative w-full h-[700px] rounded-xl border border-slate-700 bg-navy-950 overflow-hidden flex flex-col">
+    <div className="relative w-full h-[700px] rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col">
       {loading ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-navy-950/90 z-10">
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/90 z-10">
           <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-cyan-500 mb-3" />
-          <p className="text-slate-400 text-sm">Building network graph…</p>
+          <p className="text-slate-600 text-sm">Building network graph…</p>
         </div>
       ) : null}
       {error ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-red-900/20 z-10 p-6 text-center text-red-400">
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-red-50 z-10 p-6 text-center text-red-700">
           <p className="font-medium">{error}</p>
           <Button variant="outline" size="sm" onClick={loadGraph} className="mt-3">
             Retry

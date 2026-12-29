@@ -108,17 +108,17 @@ export default function TransactionIntelligence() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Transaction Intelligence</h1>
-          <p className="text-slate-400 mt-1">
+          <h1 className="text-3xl font-bold text-slate-950 tracking-tight">Transaction Intelligence</h1>
+          <p className="text-slate-600 mt-1">
             Explore, search, and filter every analyzed transaction.
           </p>
-          {error && <p className="text-xs text-red-400 mt-1">{error}</p>}
+          {error && <p className="text-xs text-red-700 mt-1">{error}</p>}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={fetchData}>
             <RefreshCw size={16} className="mr-2" /> Refresh
           </Button>
-          <a href="/network" className="inline-flex items-center gap-2 rounded-md border border-slate-600 bg-transparent px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/5 transition-colors">
+          <a href="/network" className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-transparent px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors">
             Open Network Graph <ChevronRight size={16} />
           </a>
         </div>
@@ -142,7 +142,7 @@ export default function TransactionIntelligence() {
               <select
                 value={txType}
                 onChange={(e) => setTxType(e.target.value)}
-                className="w-full h-10 pl-10 pr-4 rounded-md border border-slate-600 bg-navy-900 text-sm text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                className="w-full h-10 pl-10 pr-4 rounded-md border border-slate-300 bg-white text-sm text-slate-950 focus:outline-none focus:ring-1 focus:ring-cyan-500"
               >
                 <option value="">All types</option>
                 {types.map((t) => (
@@ -155,7 +155,7 @@ export default function TransactionIntelligence() {
             <select
               value={riskCat}
               onChange={(e) => setRiskCat(e.target.value)}
-              className="h-10 rounded-md border border-slate-600 bg-navy-900 text-sm text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+              className="h-10 rounded-md border border-slate-300 bg-white text-sm text-slate-950 focus:outline-none focus:ring-1 focus:ring-cyan-500"
             >
               <option value="">All risk levels</option>
               <option value="critical">Critical</option>
@@ -183,7 +183,7 @@ export default function TransactionIntelligence() {
       <Card>
         <CardHeader className="flex justify-between items-center">
           <CardTitle>{total} transactions found</CardTitle>
-          <div className="flex gap-2 text-xs text-slate-400">
+          <div className="flex gap-2 text-xs text-slate-600">
             <span>Page {page} of {totalPages || 1}</span>
           </div>
         </CardHeader>
@@ -207,14 +207,14 @@ export default function TransactionIntelligence() {
               </Thead>
               <Tbody>
                 {data.map((t) => (
-                  <Tr key={t.id} className="group cursor-pointer hover:bg-slate-800/30">
-                    <Td className="font-mono text-xs text-slate-400">#{t.id}</Td>
+                  <Tr key={t.id} className="group cursor-pointer hover:bg-slate-100/30">
+                    <Td className="font-mono text-xs text-slate-600">#{t.id}</Td>
                     <Td className="font-mono text-xs">{t.name_orig}</Td>
                     <Td className="font-mono text-xs">{t.name_dest}</Td>
                     <Td className="text-right font-mono text-xs">${t.amount.toLocaleString()}</Td>
                     <Td className="text-xs capitalize">{t.type}</Td>
                     <Td className="text-xs">{t.step}</Td>
-                    <Td className="font-mono text-xs font-bold text-red-400">
+                    <Td className="font-mono text-xs font-bold text-red-700">
                       {t.risk_score.toFixed(1)}
                     </Td>
                     <Td>{riskBadge(t.risk_category)}</Td>

@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
 import "./globals.css"
 import { Sidebar } from "@/components/layout/sidebar"
-import { Topbar } from "@/components/layout/topbar"
 
 export const metadata: Metadata = {
   title: "SENTINELX 2.0 — Financial Crime Intelligence",
@@ -14,16 +13,13 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className="h-full">
-      <body className="h-full bg-[#020617] text-slate-200">
-        <div className="flex flex-col h-full">
-          <Topbar />
-          <div className="flex-1 relative pl-[4rem]">
-            <Sidebar />
-            <main className="inset-0 absolute flex flex-col h-full overflow-y-auto p-6 lg:p-8">
-              {children}
-            </main>
-          </div>
+    <html lang="en">
+      <body>
+        <div className="min-h-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+          <Sidebar />
+          <main id="main-content" className="mx-auto w-full min-w-0 max-w-[90rem] px-4 py-7 sm:px-7 lg:px-10 lg:py-10">
+            {children}
+          </main>
         </div>
       </body>
     </html>

@@ -130,11 +130,11 @@ export default function DataExplorer() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Data Explorer</h1>
-          <p className="text-slate-400 mt-1">
+          <h1 className="text-3xl font-bold text-slate-950 tracking-tight">Data Explorer</h1>
+          <p className="text-slate-600 mt-1">
             Dataset profiling, schema validation, and ingestion management.
           </p>
-          {error && <p className="text-xs text-red-400 mt-1">{error}</p>}
+          {error && <p className="text-xs text-red-700 mt-1">{error}</p>}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => { loadStats(); loadDatasets() }}>
@@ -152,11 +152,11 @@ export default function DataExplorer() {
           {activeDatasetId ? (
             <div>
               <div className="flex items-start gap-3">
-                <Database className="mt-0.5 text-cyan-400" />
+                <Database className="mt-0.5 text-teal-700" />
                 <div>
-                  <div className="font-bold text-white text-sm">Dataset Active</div>
-                  <p className="text-sm text-slate-400 mt-1">
-                    Currently analyzing: <span className="font-mono text-cyan-300">{activeDatasetId}</span>
+                  <div className="font-bold text-slate-950 text-sm">Dataset Active</div>
+                  <p className="text-sm text-slate-600 mt-1">
+                    Currently analyzing: <span className="font-mono text-teal-800">{activeDatasetId}</span>
                   </p>
                 </div>
               </div>
@@ -167,8 +167,8 @@ export default function DataExplorer() {
               <div className="flex items-start gap-3">
                 <AlertTriangle className="mt-0.5 text-amber-500" />
                 <div>
-                  <div className="font-bold text-white text-sm">No dataset active</div>
-                  <p className="text-sm text-slate-400 mt-1">
+                  <div className="font-bold text-slate-950 text-sm">No dataset active</div>
+                  <p className="text-sm text-slate-600 mt-1">
                     Upload a PaySim CSV to begin analysis.
                   </p>
                 </div>
@@ -178,37 +178,37 @@ export default function DataExplorer() {
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-4">
-            <div className="p-4 rounded-lg border border-slate-700 bg-navy-900">
-              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Rows</div>
-              <div className="text-xl font-mono font-bold text-white">
+            <div className="p-4 rounded-lg border border-slate-200 bg-white">
+              <div className="text-xs text-slate-600 uppercase tracking-wider mb-1">Rows</div>
+              <div className="text-xl font-mono font-bold text-slate-950">
                 {loading ? "—" : stats?.node_count ?? "—"}
               </div>
             </div>
-            <div className="p-4 rounded-lg border border-slate-700 bg-navy-900">
-              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Graph Edges</div>
-              <div className="text-xl font-mono font-bold text-white">
+            <div className="p-4 rounded-lg border border-slate-200 bg-white">
+              <div className="text-xs text-slate-600 uppercase tracking-wider mb-1">Graph Edges</div>
+              <div className="text-xl font-mono font-bold text-slate-950">
                 {loading ? "—" : stats?.edge_count ?? "—"}
               </div>
             </div>
-            <div className="p-4 rounded-lg border border-slate-700 bg-navy-900">
-              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Weak Components</div>
-              <div className="text-xl font-mono font-bold text-white">
+            <div className="p-4 rounded-lg border border-slate-200 bg-white">
+              <div className="text-xs text-slate-600 uppercase tracking-wider mb-1">Weak Components</div>
+              <div className="text-xl font-mono font-bold text-slate-950">
                 {loading ? "—" : stats?.weak_components ?? "—"}
               </div>
             </div>
-            <div className="p-4 rounded-lg border border-slate-700 bg-navy-900">
-              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Graph Density</div>
-              <div className="text-xl font-mono font-bold text-cyan-400">
+            <div className="p-4 rounded-lg border border-slate-200 bg-white">
+              <div className="text-xs text-slate-600 uppercase tracking-wider mb-1">Graph Density</div>
+              <div className="text-xl font-mono font-bold text-teal-700">
                 {loading ? "—" : (stats?.density ?? 0).toFixed(4)}
               </div>
             </div>
           </div>
-          <div className="mt-4 p-4 rounded-lg border border-slate-700 bg-slate-900/30 text-sm text-slate-300">
+          <div className="mt-4 p-4 rounded-lg border border-slate-200 bg-slate-50/30 text-sm text-slate-700">
             <div className="flex items-start gap-2 mb-2">
               <Database size={14} className="mt-0.5" />
-              <div className="font-bold text-white">Expected schema (PaySim)</div>
+              <div className="font-bold text-slate-950">Expected schema (PaySim)</div>
             </div>
-            <div className="font-mono text-xs text-slate-400 space-y-1">
+            <div className="font-mono text-xs text-slate-600 space-y-1">
               {PAYSIM_COLUMNS.map((c) => (
                 <div key={c}>{c}</div>
               ))}
@@ -223,14 +223,14 @@ export default function DataExplorer() {
           <CardTitle>Ingest Dataset</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-slate-600">
             Upload a PaySim CSV file to load transaction data into SentinelX. The file will be
             validated against the expected schema before processing.
           </p>
 
-          <div className="border-2 border-dashed border-slate-600 rounded-xl p-6 text-center bg-slate-900/30 hover:border-cyan-500/50 transition-colors">
-            <Upload size={32} className="mx-auto mb-3 text-slate-400" />
-            <p className="text-sm text-slate-300 mb-2">Drag and drop a CSV file here</p>
+          <div className="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center bg-slate-50/30 hover:border-cyan-500/50 transition-colors">
+            <Upload size={32} className="mx-auto mb-3 text-slate-600" />
+            <p className="text-sm text-slate-700 mb-2">Drag and drop a CSV file here</p>
             <input
               type="file"
               accept=".csv"
@@ -250,9 +250,9 @@ export default function DataExplorer() {
           </div>
 
           {file && (
-            <div className="p-3 rounded bg-slate-800/50 border border-slate-700">
+            <div className="p-3 rounded bg-slate-100/50 border border-slate-200">
               <div className="flex justify-between items-center mb-2">
-                <span className="text-sm text-slate-300 truncate" title={file.name}>
+                <span className="text-sm text-slate-700 truncate" title={file.name}>
                   {file.name}
                 </span>
                 <span className="text-xs text-slate-500 font-mono">
@@ -280,11 +280,11 @@ export default function DataExplorer() {
 
           {uploadProgress > 0 && !uploading && (
             <div className="mt-2">
-              <div className="flex justify-between text-xs text-slate-400 mb-1">
+              <div className="flex justify-between text-xs text-slate-600 mb-1">
                 <span>Validation progress</span>
                 <span>{uploadProgress}%</span>
               </div>
-              <div className="h-1.5 bg-slate-700 rounded overflow-hidden">
+              <div className="h-1.5 bg-slate-200 rounded overflow-hidden">
                 <div
                   className="h-full bg-cyan-500"
                   style={{ width: `${uploadProgress}%` }}
@@ -294,15 +294,15 @@ export default function DataExplorer() {
           )}
 
           {uploadError && (
-            <div className="p-3 rounded bg-red-900/20 border border-red-900/30 text-red-400 text-sm">
+            <div className="p-3 rounded bg-red-50 border border-red-900/30 text-red-700 text-sm">
               {uploadError}
             </div>
           )}
 
           {uploadResult && (
-            <div className="p-3 rounded bg-emerald-900/20 border border-emerald-900/30 text-emerald-400 text-sm">
+            <div className="p-3 rounded bg-emerald-50 border border-emerald-900/30 text-emerald-800 text-sm">
               <div className="font-bold mb-1">Dataset loaded successfully</div>
-              <div className="text-xs text-slate-300 space-y-1">
+              <div className="text-xs text-slate-700 space-y-1">
                 <div>Dataset ID: {uploadResult.dataset_id}</div>
                 <div>Rows: {uploadResult.rows}</div>
                 <div>Fraud cases: {uploadResult.fraud_cases}</div>
@@ -333,9 +333,9 @@ export default function DataExplorer() {
                 </Thead>
                 <Tbody>
                   {datasets.map((d) => (
-                    <Tr key={d.dataset_id} className="hover:bg-white/5 transition-colors">
-                      <Td className="font-mono text-xs text-slate-400">{d.dataset_id}</Td>
-                      <Td className="text-sm text-slate-300 truncate" title={d.filename} style={{ maxWidth: "200px" }}>
+                    <Tr key={d.dataset_id} className="hover:bg-slate-100 transition-colors">
+                      <Td className="font-mono text-xs text-slate-600">{d.dataset_id}</Td>
+                      <Td className="text-sm text-slate-700 truncate" title={d.filename} style={{ maxWidth: "200px" }}>
                         {d.filename}
                       </Td>
                       <Td className="font-mono text-xs">{d.row_count}</Td>

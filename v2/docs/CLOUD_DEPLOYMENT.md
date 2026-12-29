@@ -30,10 +30,10 @@ Set these deployment variables in the provider dashboards.
 | Render | `PUBLIC_PREVIEW` | `true` |
 | Render | `DEMO_MODE` | `true` for the synthetic demo |
 | Render | `OPERATOR_TOKEN` | A strong generated secret, such as the output of `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
-| Render | `CORS_ORIGINS` | Exact Vercel URL origins, comma-separated, with no trailing slash |
+| Render | `CORS_ORIGINS` | Origins for clients that call Render directly, comma-separated, with no trailing slash |
 | Vercel | `NEXT_PUBLIC_API_BASE_URL` | The V2 Render HTTPS origin, set for Preview and Production as needed |
 
-`OPERATOR_TOKEN` and `DATABASE_URL` belong only in Render. Enter the operator token into Payment Replay when running or reviewing a simulation. Public viewers can read recent synthetic results. Use synthetic notes because reviewed cases are publicly readable. Redeploy after changing the frontend API URL because Next.js reads it at build time.
+`OPERATOR_TOKEN` and `DATABASE_URL` belong only in Render. Enter the operator token into Payment Replay when running or reviewing a simulation. Public viewers can read recent synthetic results. Use synthetic notes because reviewed cases are publicly readable. Vercel serves the dashboard's API path on the same origin and forwards it to Render using `NEXT_PUBLIC_API_BASE_URL`. New Vercel preview domains therefore do not need a Render CORS entry. Redeploy after changing the frontend API URL because Next.js reads it at build time.
 
 Open Payment Replay, submit seed 42 twice, confirm the first run creates eight payments and three cases and the second creates none, then review one case. Restart the API and check that the review remains. Run a V1 smoke check before promoting links or routing real visitors to V2.
 

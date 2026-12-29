@@ -78,11 +78,11 @@ export default function AlertCenter() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Alert Center</h1>
-          <p className="text-slate-400 mt-1">
+          <h1 className="text-3xl font-bold text-slate-950 tracking-tight">Alert Center</h1>
+          <p className="text-slate-600 mt-1">
             Prioritized alert feed. Click an alert to open its investigation.
           </p>
-          {error && <p className="text-xs text-red-400 mt-1">{error}</p>}
+          {error && <p className="text-xs text-red-700 mt-1">{error}</p>}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
@@ -125,17 +125,17 @@ export default function AlertCenter() {
                 {filtered.map((a) => (
                   <Tr
                     key={a.alert_id}
-                    className="group cursor-pointer hover:bg-slate-800/30"
+                    className="group cursor-pointer hover:bg-slate-100/30"
                     onClick={() => openInvestigation(a.account_id)}
                   >
-                    <Td className="font-mono text-xs text-slate-400">{a.alert_id}</Td>
+                    <Td className="font-mono text-xs text-slate-600">{a.alert_id}</Td>
                     <Td className="font-mono text-xs">{a.account_id || "—"}</Td>
-                    <Td className="font-mono text-xs font-bold text-red-400">
+                    <Td className="font-mono text-xs font-bold text-red-700">
                       {a.risk_score.toFixed(1)}
                     </Td>
                     <Td>{<Badge variant={catVariant(a.category)}>{a.category}</Badge>}</Td>
                     <Td className="text-sm line-clamp-1">{a.evidence}</Td>
-                    <Td className="font-mono text-xs text-slate-400">{a.timestamp?.slice(0, 16) || "—"}</Td>
+                    <Td className="font-mono text-xs text-slate-600">{a.timestamp?.slice(0, 16) || "—"}</Td>
                     <Td>
                       <Badge variant="secondary">{a.investigation_status}</Badge>
                     </Td>

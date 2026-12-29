@@ -1,134 +1,58 @@
 "use client"
 
 import Link from "next/link"
-import { useState, useEffect } from "react"
-import { motion, AnimatePresence } from "framer-motion"
-import {
-  LayoutDashboard,
-  CreditCard,
-  Share2,
-  Users,
-  ClipboardList,
-  AlertTriangle,
-  BarChart3,
-  Settings,
-  ChevronLeft,
-  ChevronRight,
-  X,
-  Search,
-} from "lucide-react"
+import { usePathname } from "next/navigation"
+import { Activity, BarChart3, ClipboardList, CreditCard, Database, LayoutDashboard, Settings, Share2, TriangleAlert, Users } from "lucide-react"
+import { cn } from "@/lib/utils"
 
 const navigation = [
-  { name: "Command Center", href: "/", icon: LayoutDashboard },
-  { name: "Transaction Intelligence", href: "/transactions", icon: CreditCard },
-  { name: "Payment Replay", href: "/replay", icon: ClipboardList },
-  { name: "Network Intelligence", href: "/network", icon: Share2 },
-  { name: "Investigation Workspace", href: "/investigation", icon: Users },
-  { name: "Alert Center", href: "/alerts", icon: AlertTriangle },
-  { name: "Model Performance", href: "/model-performance", icon: BarChart3 },
-  { name: "Data Explorer", href: "/data-explorer", icon: BarChart3 },
-  { name: "Settings", href: "/settings", icon: Settings },
+  { label: "Command Center", href: "/", icon: LayoutDashboard },
+  { label: "Transactions", href: "/transactions", icon: CreditCard },
+  { label: "Payment Replay", href: "/replay", icon: ClipboardList },
+  { label: "Network", href: "/network", icon: Share2 },
+  { label: "Investigations", href: "/investigation", icon: Users },
+  { label: "Alerts", href: "/alerts", icon: TriangleAlert },
+  { label: "Model Performance", href: "/model-performance", icon: BarChart3 },
+  { label: "Data Explorer", href: "/data-explorer", icon: Database },
+  { label: "Settings", href: "/settings", icon: Settings },
 ]
 
 export function Sidebar() {
-  const [collapsed, setCollapsed] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
-
-  useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth > 768) setMobileOpen(false)
-    }
-    window.addEventListener("resize", handleResize)
-    return () => window.removeEventListener("resize", handleResize)
-  }, [])
-
-  const isMobile = typeof window !== "undefined" && window.innerWidth <= 768
+  const pathname = usePathname()
 
   return (
-    <>
-      <nav
-        className={cn(
-          "fixed inset-0 z-50 flex flex-col",
-          collapsed ? "w-16" : "w-64"
-        )}
-        style={{ transition: "width 0.3s ease" }}
-      >
-        {/* Header */}
-        <div className="flex items-center gap-3 h-16 border-b border-slate-700 bg-navy-950 px-4">
-          {!collapsed && (
-            <>
-              <div className="h-8 w-8 rounded bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white font-bold text-xs">
-                SX
-              </div>
-              <h1 className="font-bold text-navy-900 tracking-tighter text-white">
-                SENTINEL<span className="text-cyan-400">X</span>
-              </h1>
-            </>
-          )}
-          <button
-            onClick={() => setCollapsed(!collapsed)}
-            className="ml-auto p-2 rounded hover:bg-white/5 text-slate-400"
-            aria-label="Toggle navigation"
-          >
-            {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-          </button>
-        </div>
-
-        {/* Navigation */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-1">
-          {navigation.map((item) => {
-            const Icon = item.icon
-            return (
-              <motion.div
-                key={item.name}
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.2 }}
-                className={cn(
-                  collapsed && !item.href.startsWith("/") ? "hidden" : ""
-                )}
-              >
-                <Link
-                  href={item.href}
-                  className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                    "bg-white/5 border-r-2 border-transparent"
-                  )}
-                >
-                  <Icon size={18} className="text-slate-400" />
-                  {!collapsed && <span>{item.name}</span>}
-                </Link>
-              </motion.div>
-            )
-          })}
-        </div>
-
-        {/* Bottom demo indicator */}
-        <div className="p-3 border-t border-slate-700 bg-slate-900/50">
-          <div className="flex items-center gap-2 px-2 py-1.5 rounded bg-red-900/10 border border-red-900/20">
-            <div className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-            <span className={cn("text-xs", collapsed ? "hidden" : "block")}>
-              DEMO / SIMULATED
-            </span>
-          </div>
-        </div>
+    <aside className="border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r">
+      <div className="flex items-center justify-between gap-4 px-4 py-4 lg:px-5 lg:py-6">
+        <Link href="/" className="inline-flex items-center gap-2.5 font-semibold tracking-tight text-slate-950">
+          <span className="grid size-9 place-items-center rounded-lg bg-teal-700 text-white">
+            <Activity size={18} aria-hidden="true" />
+          </span>
+          SentinelX
+        </Link>
+        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 lg:hidden">Synthetic data</span>
+      </div>
+      <nav aria-label="Main navigation" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-1 lg:flex-col lg:overflow-y-auto">
+        {navigation.map(({ label, href, icon: Icon }) => {
+          const active = pathname === href
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700",
+                active ? "bg-teal-50 text-teal-900" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+              )}
+            >
+              <Icon className={active ? "text-teal-700" : "text-slate-500"} size={17} aria-hidden="true" />
+              {label}
+            </Link>
+          )
+        })}
       </nav>
-
-      {isMobile && mobileOpen && (
-        <AnimatePresence>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
-            onClick={() => setMobileOpen(false)}
-          />
-        </AnimatePresence>
-      )}
-    </>
+      <div className="mx-5 mb-5 hidden items-center gap-2 border-t border-slate-200 pt-4 text-xs text-slate-600 lg:flex">
+        <span className="size-2 rounded-full bg-teal-600" /> Synthetic data workspace
+      </div>
+    </aside>
   )
-}
-
-function cn(...classes: (string | boolean | undefined | null)[]) {
-  return classes.filter(Boolean).join(" ")
 }

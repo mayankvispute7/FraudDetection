@@ -72,11 +72,11 @@ export default function ModelPerformance() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Model Performance</h1>
-          <p className="text-slate-400 mt-1">
+          <h1 className="text-3xl font-bold text-slate-950 tracking-tight">Model Performance</h1>
+          <p className="text-slate-600 mt-1">
             Baseline fraud models compared on held-out temporal test data.
           </p>
-          {error && <p className="text-xs text-red-400 mt-1">{error}</p>}
+          {error && <p className="text-xs text-red-700 mt-1">{error}</p>}
         </div>
         <div className="flex gap-2">
           <Button
@@ -95,9 +95,9 @@ export default function ModelPerformance() {
         <CardContent className="p-5">
           <div className="flex flex-col md:flex-row items-start md:items-center gap-4">
             <div className="flex-1">
-              <div className="text-xs text-slate-400 uppercase tracking-wider mb-1">Recommended model</div>
-              <div className="text-2xl font-bold text-white">
-                {best.model.replace(/_/g, " ").toUpperCase()} <span className="text-sm text-slate-400 font-normal">(best F1)</span>
+              <div className="text-xs text-slate-600 uppercase tracking-wider mb-1">Recommended model</div>
+              <div className="text-2xl font-bold text-slate-950">
+                {best.model.replace(/_/g, " ").toUpperCase()} <span className="text-sm text-slate-600 font-normal">(best F1)</span>
               </div>
             </div>
             <div className="flex gap-3">
@@ -134,13 +134,13 @@ export default function ModelPerformance() {
               <Tbody>
                 {models.map((m) => (
                   <Tr key={m.model}>
-                    <Td className="font-mono text-xs text-slate-300">{m.model}</Td>
+                    <Td className="font-mono text-xs text-slate-700">{m.model}</Td>
                     <Td className="text-right font-mono text-xs">{m.precision.toFixed(3)}</Td>
                     <Td className="text-right font-mono text-xs">{m.recall.toFixed(3)}</Td>
                     <Td className="text-right font-mono text-xs font-bold">{m.f1.toFixed(3)}</Td>
                     <Td className="text-right font-mono text-xs">{m.pr_auc.toFixed(3)}</Td>
                     <Td className="text-right font-mono text-xs">{m.roc_auc.toFixed(3)}</Td>
-                    <Td className="text-right text-xs text-slate-400">
+                    <Td className="text-right text-xs text-slate-600">
                       {JSON.stringify(m.confusion_matrix || [[0, 0], [0, 0]])}
                     </Td>
                   </Tr>
@@ -164,17 +164,17 @@ export default function ModelPerformance() {
           <CardTitle>Methodology & Leakage Checks</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-700">
             Models compared: <strong>Logistic Regression</strong>,{" "}
             <strong>Random Forest</strong>, <strong>XGBoost</strong>. Class imbalance handled via
-            <code className="text-slate-200">class_weight="balanced"</code> /{" "}
-            <code className="text-slate-200">scale_pos_weight</code>.
+            <code className="text-slate-800">class_weight="balanced"</code> /{" "}
+            <code className="text-slate-800">scale_pos_weight</code>.
           </p>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-700">
             Time-aware split used when <code>step</code> is available (80/20 temporal). Post-transaction
             balance fields are <strong>excluded</strong> from features to prevent leakage.
           </p>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-700">
             Metrics computed on held-out data only. No future information used to predict past
             transactions.
           </p>

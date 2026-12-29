@@ -27,8 +27,8 @@ export default function NetworkIntelligence() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Network Intelligence</h1>
-          <p className="text-slate-400 mt-1">
+          <h1 className="text-3xl font-bold text-slate-950 tracking-tight">Network Intelligence</h1>
+          <p className="text-slate-600 mt-1">
             Interactive money-flow graph. Accounts are nodes; transactions are directed edges.
           </p>
         </div>
@@ -53,7 +53,7 @@ export default function NetworkIntelligence() {
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-sm text-slate-400">Hops:</span>
+              <span className="text-sm text-slate-600">Hops:</span>
               <Button variant="outline" size="sm" onClick={() => setHops(1)}>
                 1-hop
               </Button>
@@ -79,9 +79,9 @@ export default function NetworkIntelligence() {
             </div>
           </div>
           {account && (
-            <div className="mt-4 flex items-center gap-3 text-xs text-slate-400">
+            <div className="mt-4 flex items-center gap-3 text-xs text-slate-600">
               <span className="flex items-center gap-1">
-                <User size={14} /> Focus: <span className="text-white font-mono">{account}</span>
+                <User size={14} /> Focus: <span className="text-slate-950 font-mono">{account}</span>
               </span>
               <span>·</span>
               <span>{hops}-hop subgraph</span>
@@ -108,9 +108,9 @@ export default function NetworkIntelligence() {
           </CardContent>
         </Card>
         {account && (
-          <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 rounded-lg bg-navy-950 border border-slate-700 px-3 py-2 shadow-xl">
+          <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2 shadow-xl">
             <div className="w-3 h-3 rounded-full bg-cyan-500" />
-            <span className="text-xs text-slate-300">Node colors: cyan = low, orange = medium/high, red = critical</span>
+            <span className="text-xs text-slate-700">Node colors: cyan = low, orange = medium/high, red = critical</span>
           </div>
         )}
       </div>
